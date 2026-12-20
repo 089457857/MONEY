@@ -143,15 +143,15 @@ const estOf=(f,ym)=>S().est?.[ym]?.[f.id];
 // 繳費紀錄：t.fixed＝哪一項、t.fm＝哪個月的帳單（舊資料沒有 fm，用記帳日期的月份）
 const payOf=(id,ym)=>Object.values(TX).filter(t=>t.type==='out'&&t.fixed===id&&(t.fm||ymOf(t.date))===ym).reduce((a,t)=>a+t.amt,0);
 const billAmt=(f,ym)=>f.var?estOf(f,ym):f.amt; // 金額不固定、還沒填 → null
-function fixedOf(ym){const td=+today().slice(8);return S().fixed.map((f,i)=>{const paid=payOf(f.id,ym),amt=billAmt(f,ym);
+function fixedOf(ym){const td=+today().slice(8);return S().fixed.map((f,i)=>{if(f.since&&f.since>ym)return{...f,i,notYet:1,done:false,res:0,paid:0,left:99,due:f.day};const paid=payOf(f.id,ym),amt=billAmt(f,ym);
  const none=amt===0&&paid===0,done=amt!=null?paid>=amt:paid>0,part=paid>0&&!done,owe=part?amt-paid:0;
  const est=amt,due=Math.min(f.day,daysIn(ym));const bill=f.var&&f.bill?Math.min(f.bill,due):null,waiting=f.var&&est==null&&!done&&bill!=null&&td>=bill;
  return{...f,i,none,done,part,owe,paid,est,noEst:f.var&&est==null,res:Math.max(paid,amt??f.amt??0),due,left:due-td,bill,waiting,late:waiting?td-bill:0}})}
 // 之前月份沒繳完的（欠費）：從新增那個月開始算，帳單金額不知道的月份不算
 function arrears(){const cur=curYM(),out=[];S().fixed.forEach((f,i)=>{let m=f.since||cur;for(let k=0;m<cur&&k<24;m=addM(m,1),k++){const amt=billAmt(f,m);if(amt==null)continue;const owe=amt-payOf(f.id,m);if(owe>0)out.push({f,i,ym:m,owe})}});return out}
-const dueTag=f=>f.done?'':f.part&&f.left>=0?'<span class="pill warn">還沒繳完</span>':f.left<0?`<span class="pill bad">過期 ${-f.left} 天</span>`:f.left===0?'<span class="pill bad">今天到期</span>':f.left<=3?`<span class="pill warn">${f.left} 天後到期</span>`:'';
+const dueTag=f=>f.notYet?`<span class="pill">${+f.since.slice(5)} 月開始</span>`:f.done?'':f.part&&f.left>=0?'<span class="pill warn">還沒繳完</span>':f.left<0?`<span class="pill bad">過期 ${-f.left} 天</span>`:f.left===0?'<span class="pill bad">今天到期</span>':f.left<=3?`<span class="pill warn">${f.left} 天後到期</span>`:'';
 function fixedRow(f){return`<div class="tx" onclick="editFixed(${f.i})"><div class="ic">${icon('out',f.cat)}</div><div class="n"><div>${esc(f.name)}</div><div class="small mute">${dueTag(f)} 每月 ${f.day} 號繳${f.var?(f.bill?`・帳單 ${f.bill} 號到`:'・金額不固定'):''}</div></div>
- <div style="text-align:right">${f.none?`<button class="pill" onclick="event.stopPropagation();billSheet('${f.id}')">本月沒有帳單 ✎</button>`:f.done?`<div class="amt">${money(f.paid)}</div><button class="pill" onclick="event.stopPropagation();unpay('${f.id}')">✔ 已繳納</button>`:f.part?`<div class="small">已繳 ${money(f.paid)}</div><div class="amt neg">還欠 ${money(f.owe)}</div><button class="btn sm" style="margin-top:4px" onclick="event.stopPropagation();payFixed('${f.id}')">補繳</button>`:
+ <div style="text-align:right">${f.notYet?`<div class="amt mute">${f.var?'金額不固定':money(f.amt)}</div>`:f.none?`<button class="pill" onclick="event.stopPropagation();billSheet('${f.id}')">本月沒有帳單 ✎</button>`:f.done?`<div class="amt">${money(f.paid)}</div><button class="pill" onclick="event.stopPropagation();unpay('${f.id}')">✔ 已繳納</button>`:f.part?`<div class="small">已繳 ${money(f.paid)}</div><div class="amt neg">還欠 ${money(f.owe)}</div><button class="btn sm" style="margin-top:4px" onclick="event.stopPropagation();payFixed('${f.id}')">補繳</button>`:
  `${f.var?`<button class="amt" style="${f.noEst?'color:var(--gold)':''}" onclick="event.stopPropagation();setEst('${f.id}')">${f.noEst?(f.waiting?'📬 等帳單':f.bill?`帳單 ${f.bill} 號到`:'填金額 ✎'):'帳單 '+money(f.est)+' ✎'}</button>`:`<div class="amt">${money(f.amt)}</div>`}<button class="btn sm" style="margin-top:4px" onclick="event.stopPropagation();payFixed('${f.id}')">繳納</button>`}</div></div>`}
 function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),inc=Math.max(S().income,s.inc);const left=daysIn(ym)-(+today().slice(8))+1;
  const fx=fixedOf(ym),arr=arrears(),arrPaidNow=monthTx(ym).filter(t=>t.type==='out'&&t.fixed&&t.fm&&t.fm<ym).reduce((a,t)=>a+t.amt,0);
@@ -271,11 +271,11 @@ function home(){const p=plan(),h=history();const st=p.state;
   ${p.s.net>0&&p.s.sav<p.g&&p.left<=5?`<p class="small" style="margin:8px 0 0">月底快到了，手上還有 ${money(p.s.net)}，要不要存一些？</p>`:''}</div>
  ${catWarn.length?`<div class="card">${catWarn.map(([c,v])=>{const u=p.s.byCat[c]||0;return`<div class="row small" style="padding:3px 0">${icon('out',c)} ${esc(c)} 已花 ${money(u)} / 預算 ${money(v)}<span class="sp"></span><span class="pill ${u>=v?'bad':'warn'}">${u>=v?'超支':'快到了'}</span></div>`}).join('')}</div>`:''}
  <div class="card"><div class="row"><b>📌 每月固定支出</b><span class="sp"></span><b>${money(p.fixed)}</b><span class="small mute">/月</span></div>
-  ${p.fx.length?`<div class="small mute" style="margin-top:2px">已繳 ${p.fx.filter(f=>f.done).length} / ${p.fx.length} 項</div>`+p.fx.map(fixedRow).join(''):'<p class="small mute" style="margin:8px 0">房租、電信、卡費……設定好會先從預算扣掉，快到期時提醒你。</p>'}
+  ${p.fx.length?`<div class="small mute" style="margin-top:2px">已繳 ${p.fx.filter(f=>f.done).length} / ${p.fx.filter(f=>!f.notYet).length} 項</div>`+p.fx.map(fixedRow).join(''):'<p class="small mute" style="margin:8px 0">房租、電信、卡費……設定好會先從預算扣掉，快到期時提醒你。</p>'}
   <button class="btn ghost" style="margin-top:8px" onclick="editFixed(-1)">＋ 新增固定支出</button></div>
  ${accSection()}${debtSection()}`}
 // 待辦：欠費、等帳單、快到期的固定支出、快到期的債，全部集中在這一張
-function todoCard(p){const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days<=3);const due=p.fx.filter(f=>!f.done&&!f.waiting&&f.left<=3).sort((a,b)=>a.left-b.left);const wait=p.fx.filter(f=>f.waiting);
+function todoCard(p){const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days<=3);const due=p.fx.filter(f=>!f.notYet&&!f.done&&!f.waiting&&f.left<=3).sort((a,b)=>a.left-b.left);const wait=p.fx.filter(f=>f.waiting);
  const row=(l,tag,amt,btn)=>`<div class="row" style="margin-top:8px"><span>${l}</span>${tag}<span class="sp"></span><span class="small">${amt}</span>${btn}</div>`;
  const rows=[...p.arr.map(x=>row(esc(x.f.name),`<span class="pill bad">${+x.ym.slice(5)} 月欠費</span>`,money(x.owe),`<button class="btn sm" onclick="payFixed('${x.f.id}','${x.ym}')">補繳</button>`)),
   ...wait.map(f=>row('📬 '+esc(f.name),`<span class="pill warn">${f.late?`帳單晚了 ${f.late} 天`:'帳單到了'}</span>`,'',`<button class="btn sm" onclick="billSheet('${f.id}')">填金額</button>`)),
@@ -361,11 +361,12 @@ function editFixed(i){const f=i>=0?S().fixed[i]:{name:'',amt:'',day:5,cat:'帳�
  openSheet(`<b>${i>=0?'編輯':'新增'}每月固定支出</b><label class="f"><span>名稱</span><input id="xN" value="${esc(f.name)}" placeholder="例如：房租、電信、信用卡費"></label>
  <label class="row" style="margin:6px 0;gap:8px"><input type="checkbox" id="xV" ${f.var?'checked':''} style="width:auto" onchange="$('#xAL').textContent=this.checked?'參考金額（選填，帳單金額還沒填時先用這個）':'每月金額';$('#xBL').style.display=this.checked?'':'none'"> <span>金額每月不固定（電費、卡費…）</span></label>
  <div class="row"><label class="f" style="flex:2"><span id="xAL">${f.var?'參考金額（選填，帳單金額還沒填時先用這個）':'每月金額'}</span><input id="xA" type="number" inputmode="numeric" value="${f.amt||''}"></label><label class="f" style="flex:1"><span>每月幾號繳</span><input id="xD" type="number" min="1" max="31" value="${f.day}"></label></div>
+ <label class="f"><span>從哪個月開始</span><input id="xS" type="month" value="${esc(f.since||curYM())}"></label>
  <label class="f" id="xBL" style="${f.var?'':'display:none'}"><span>帳單到達日（選填）：到了這天會主動問你本月帳單金額</span><input id="xB" type="number" min="1" max="31" value="${f.bill||''}" placeholder="例如 1"></label>
  <label class="f"><span>分類</span><select id="xC">${CAT.out.map(([c,e])=>`<option ${c===f.cat?'selected':''}>${c}</option>`).join('')}</select></label>
  <button class="btn" onclick="saveFixed(${i})">儲存</button>${i>=0?`<button class="btn danger" style="margin-top:8px" onclick="ask('刪除這個固定支出？已經繳過的帳不會刪掉。','刪除',()=>editSet(s=>s.fixed.splice(${i},1)),1)">刪除</button>`:''}`)}
 function saveFixed(i){const n=$('#xN').value.trim(),v=$('#xV').checked,a=+$('#xA').value||0,d=Math.max(1,Math.min(31,+$('#xD').value||1));if(!n||(!v&&!a))return toast(v?'請填名稱':'請填名稱和金額');const bd=v&&+$('#xB').value?Math.max(1,Math.min(31,+$('#xB').value)):0;if(bd&&bd>d)return toast('帳單到達日要在繳費日之前');
- editSet(s=>{const f={id:i>=0?s.fixed[i].id:Date.now().toString(36),name:n.slice(0,20),amt:a,day:d,cat:$('#xC').value,var:v,bill:bd||null,since:i>=0?(s.fixed[i].since||curYM()):curYM()};if(i>=0)s.fixed[i]=f;else s.fixed.push(f)});closeSheet()}
+ editSet(s=>{const f={id:i>=0?s.fixed[i].id:Date.now().toString(36),name:n.slice(0,20),amt:a,day:d,cat:$('#xC').value,var:v,bill:bd||null,since:$('#xS').value||curYM()};if(i>=0)s.fixed[i]=f;else s.fixed.push(f)});closeSheet()}
 const fxById=id=>fixedOf(curYM()).find(f=>f.id===id);
 function payFixed(id,ym){ym=ym||curYM();const f=S().fixed.find(x=>x.id===id);if(!f)return;const amt=billAmt(f,ym),paid=payOf(id,ym);if(amt!=null&&paid>=amt)return;
  if(amt==null)return billSheet(id,{pay:1});const known=true,rest=amt-paid;
