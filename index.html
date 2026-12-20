@@ -38,6 +38,8 @@ h2{font-size:15px;margin:18px 4px 8px;color:var(--mute);font-weight:700}
 .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:6px;transition:width .4s}
 .hero .bar{background:rgba(255,255,255,.28)}.hero .bar i{background:#fff}
 .arr{background:var(--red2);border-radius:12px;padding:10px 12px;margin:8px 0}
+.datebtn{position:relative;display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;white-space:nowrap;overflow:hidden}.datebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0}
+.icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}.icongrid button{font-size:26px;height:50px;border-radius:12px;background:var(--bg)}
 .fold{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:40px}.fold .chev{color:var(--mute);font-size:16px;width:16px;text-align:center}
 .remind{background:var(--gold2);border:1px solid var(--gold)}.remind.late{background:var(--red2);border-color:var(--red)}
 .sum4{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-bottom:12px;background:var(--card);border-radius:var(--r);box-shadow:0 1px 0 var(--line);padding:4px}.sum4 .card{margin:0;padding:10px 12px;background:none;box-shadow:none}.sum4 b{display:block;font-size:18px;font-weight:900}
@@ -103,9 +105,17 @@ const addM=(ym,k)=>{let [y,m]=ym.split('-').map(Number);m+=k;while(m<1){m+=12;y-
 const mLabel=ym=>`${+ym.slice(5)} 月`;
 // 分類：可以自訂（存在設定裡），沒自訂就用預設
 let CATT='out';
-function editCatIcon(type,k){const c=cats(type)[k];openSheet(`<b>「${esc(c[0])}」的圖示</b><label class="f"><span>輸入一個表情符號</span><input id="ciE" maxlength="2" value="${esc(c[1])}" style="font-size:28px;text-align:center"></label><button class="btn" onclick="saveCatIcon('${type}',${k})">儲存</button>`);setTimeout(()=>$('#ciE')?.select(),50)}
-function saveCatIcon(type,k){const e=$('#ciE').value.trim();if(!e)return toast('請輸入圖示');editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[type]=cats(type).map((x,i)=>i===k?[x[0],e]:x)});closeSheet()}
-function addCat(){const n=$('#ncN').value.trim(),e=$('#ncE').value.trim()||'🏷️';if(!n)return toast('請填分類名稱');if(cats(CATT).some(c=>c[0]===n))return toast('已經有這個分類了');editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[CATT]=[...cats(CATT),[n,e]]});toast('已新增分類')}
+// 日期欄：只顯示「12/20」，點下去跳出系統的日期選擇器（年份在選擇器裡選）
+const fmtD=v=>!v?'':(v.slice(0,4)===today().slice(0,4)?'':v.slice(0,4)+'/')+(+v.slice(5,7))+'/'+(+v.slice(8));
+const dateBtn=(id,val,onch,ph)=>`<label class="datebtn"><span>${val?fmtD(val):ph}</span><input type="date" id="${id}" value="${esc(val||'')}" onchange="this.previousElementSibling.textContent=fmtD(this.value)||'${ph}';${onch||''}"></label>`;
+// 圖示：直接點選，不用打字
+const ICONS=['🍜','🍔','☕','🧋','🍰','🚌','🚗','⛽','🛍️','👕','💄','🎮','🎬','🎵','🏠','💡','📱','💊','🏥','📚','🎁','✈️','🐶','🐱','👶','💪','💇','🧾','💼','🎉','📈','🧑‍💻','💰','🏷️','📦','❤️'];
+const iconGrid=fn=>`<div class="icongrid">${ICONS.map(e=>`<button onclick="${fn}('${e}')">${e}</button>`).join('')}</div>`;
+function editCatIcon(type,k){const c=cats(type)[k];ICK={type,k};openSheet(`<b>「${esc(c[0])}」的圖示</b>${iconGrid('pickCatIcon')}`)}
+let ICK=null;function pickCatIcon(e){const {type,k}=ICK;editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[type]=cats(type).map((x,i)=>i===k?[x[0],e]:x)});closeSheet()}
+let NEWICON='🏷️';function pickNewIcon(){openSheet(`<b>選新分類的圖示</b>${iconGrid('setNewIcon')}`)}
+function setNewIcon(e){NEWICON=e;closeSheet();const b=$('#ncE');if(b)b.textContent=e}
+let NEWN='';function addCat(){const n=$('#ncN').value.trim(),e=NEWICON||'🏷️';NEWN='';NEWICON='🏷️';if(!n)return toast('請填分類名稱');if(cats(CATT).some(c=>c[0]===n))return toast('已經有這個分類了');editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[CATT]=[...cats(CATT),[n,e]]});toast('已新增分類')}
 function delCat(type,k){const c=cats(type)[k];if(cats(type).length<=1)return toast('至少要留一個分類');ask(`刪除「${esc(c[1]+' '+c[0])}」分類？已經記過的帳不會受影響。`,'刪除',()=>editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[type]=cats(type).filter((x,i)=>i!==k)}),1)}
 const cats=type=>S().cats?.[type]||CAT[type];
 const icon=(type,cat)=>type==='proxy'?'📥':type==='save'?'🐷':type==='xfer'?'⇄':type==='debt'?'🧾':(cats(type)?.find(c=>c[0]===cat)||CAT[type]?.find(c=>c[0]===cat)||['','📦'])[1];
@@ -308,7 +318,7 @@ function editDebt(i){const d=i>=0?S().debts[i]:{name:'',dir:'owe',kind:'person',
  <label class="f"><span>在哪個月前還完</span><input id="dE" type="month" value="${d.by==='end'?esc(d.end||''):''}" onchange="loanBy('end')"></label>
  <div id="dCalc" class="small" style="margin:2px 0 6px;color:var(--acc);font-weight:700"></div></div>
  <label class="row" style="margin:8px 0;gap:8px"><input type="checkbox" id="dIn" ${d.inAsset?'checked':''} style="width:auto"> <span>計入總資產</span></label>
- <label class="f" id="dPer" style="${d.kind==='loan'?'display:none':''}"><span>還款日期（選填）</span><input id="dU" type="date" value="${esc(d.due||'')}"></label>
+ <label class="f" id="dPer" style="${d.kind==='loan'?'display:none':''}"><span>還款日期（選填）</span>${dateBtn('dU',d.due,'','選日期')}</label>
  <button class="btn" onclick="saveDebt(${i})">儲存</button>${i>=0?`<button class="btn danger" style="margin-top:8px" onclick="ask('刪除這個債主？還款紀錄也會一起刪掉。','刪除',()=>delDebt(${i}),1)">刪除</button>`:''}`)}
 let LBY='';function loanBy(k){LBY=k;if(k!=='per')$('#dP').value='';if(k!=='n')$('#dNn').value='';if(k!=='end')$('#dE').value='';loanCalc()}
 function loanForm(){const P=+$('#dT').value||0,first=$('#dF').value||curYM();const o={per:+$('#dP').value||0,n:+$('#dNn').value||0,end:$('#dE').value,rate:+$('#dR').value||0};return{P,first,o,r:P>0?loanPlan(P,first,o):null}}
@@ -423,7 +433,7 @@ function goal(){const h=history(),G=S().goals;
  <h2>分類</h2><div class="card"><div class="seg" style="margin-bottom:8px">${[['out','支出'],['in','收入']].map(([k,n])=>`<button class="${CATT===k?'on':''}" onclick="CATT='${k}';render()">${n}</button>`).join('')}</div>
   ${CATT==='out'?'<div class="small mute" style="margin-bottom:4px">預算可以留空；花到 80% 時首頁會提醒</div>':''}
   ${cats(CATT).map(([c,e],k)=>`<div class="row" style="margin:6px 0"><button class="ic" style="width:44px;height:44px;font-size:22px" onclick="editCatIcon('${CATT}',${k})">${e}</button><span style="flex:1">${esc(c)}</span>${CATT==='out'?`<input type="number" inputmode="numeric" data-cb="${esc(c)}" value="${S().catBudget[c]||''}" placeholder="預算" style="width:110px;flex:none">`:''}<button class="btn sm ghost" style="width:44px;height:44px" onclick="delCat('${CATT}',${k})">🗑</button></div>`).join('')}
-  <div class="row" style="margin-top:10px"><input id="ncE" maxlength="2" placeholder="🐶" style="width:56px;flex:none;text-align:center"><input id="ncN" maxlength="6" placeholder="新分類，例如：寵物"><button class="btn sm ghost" style="height:46px;white-space:nowrap;flex:none" onclick="addCat()">＋新增</button></div>
+  <div class="row" style="margin-top:10px"><button id="ncE" class="ic" style="width:46px;height:46px;font-size:22px;flex:none" onclick="NEWN=$('#ncN').value;pickNewIcon()">${NEWICON}</button><input id="ncN" maxlength="6" placeholder="新分類，例如：寵物" value="${esc(NEWN)}" oninput="NEWN=this.value"><button class="btn sm ghost" style="height:46px;white-space:nowrap;flex:none" onclick="addCat()">＋新增</button></div>
   ${CATT==='out'?'<button class="btn" style="margin-top:10px" onclick="saveCatB()">儲存預算</button>':''}</div>
  <h2>備份</h2><div class="card"><p class="small mute" style="margin:0 0 8px">換手機前先匯出，到新手機再匯入。</p>
   <div class="row"><button class="btn" onclick="exportData()">⬇ 匯出備份</button><button class="btn ghost" onclick="$('#impF').click()">⬆ 匯入備份</button></div><input type="file" id="impF" accept=".json,application/json" hidden onchange="importData(this.files[0])">
@@ -458,7 +468,7 @@ function drawTx(){const sv=F.type==='save',pr=F.type==='proxy';const c=sv||pr?[]
  <div class="amtbox ${F.type==='in'?'pos':''}" style="${F.type==='save'?(F.w?'color:var(--red)':'color:var(--gold)'):''}">$${esc(F.amtS?(+F.amtS).toLocaleString('zh-TW'):'0')}</div>
  ${pr?proxyBlock():sv?`<div class="seg" style="margin-top:8px"><button class="${F.w?'':'on'}" onclick="F.w=0;drawTx()">🐷 存錢</button><button class="${F.w?'on':''}" onclick="F.w=1;drawTx()">💸 提領</button></div><div class="small mute" style="margin:8px 0 4px">${F.w?'從哪裡提領？':'存到哪裡？'}</div><div class="months" style="flex-wrap:wrap">${[['','🐷 不指定目標'],...S().goals.map((g,i)=>[gid(g,i),(g.emoji||'🐷')+' '+g.name])].map(([id,n])=>`<button class="${(F.goal||'')===id?'on':''}" onclick="F.goal='${esc(id)}';drawTx()">${esc(n)}</button>`).join('')}</div>${F.w?`<p class="small mute" style="margin:6px 0">可提領 ${money(!F.goal?balances()[F.to]??0:goalSaved(S().goals.find((g,i)=>gid(g,i)===F.goal)||{saved:0},S().goals.findIndex((g,i)=>gid(g,i)===F.goal)))}</p>`:''}`:`<div class="cats">${c.map(([n,e])=>`<button class="${F.cat===n?'on':''}" onclick="F.cat='${n}';drawTx()"><span>${e}</span>${n}</button>`).join('')}</div>`}
  ${sv?accChips('from','daily',F.w?'提領到哪個帳戶':'從哪個帳戶')+accChips('to','save',F.w?'從哪個儲蓄帳戶':'存進哪個儲蓄帳戶'):accChips('acc','',F.type==='in'||pr&&F.pdir==='in'?'收進哪個帳戶':'從哪個帳戶付')}
- <div class="row"><input id="fNote" placeholder="${sv?(F.w?'備註（例如：手機壞了要換）':'備註（例如：今天沒買飲料）'):'備註（例如：午餐、捷運）'}" value="${esc(F.note)}" oninput="F.note=this.value" style="flex:2"><input id="fDate" type="date" value="${F.date}" onchange="F.date=this.value" style="flex:0 0 132px;width:132px"></div>
+ <div class="row"><input id="fNote" placeholder="${sv?(F.w?'備註（例如：手機壞了要換）':'備註（例如：今天沒買飲料）'):'備註（例如：午餐、捷運）'}" value="${esc(F.note)}" oninput="F.note=this.value" style="flex:2"><div style="flex:0 0 96px">${dateBtn('fDate',F.date,'F.date=this.value','今天')}</div></div>
  <div class="pad">${['7','8','9','⌫','4','5','6','','1','2','3','','00','0','清除',''].map((k,i)=>i===7?'<button class="ok" onclick="commitTx()">完成</button>':i===11||i===15?'':`<button class="${k==='⌫'||k==='清除'?'del':''}" onclick="key('${k}')">${k}</button>`).join('')}</div>
  ${!F.id&&!sv&&!pr?`<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="pinQ()">☆ 把這筆存成常用</button>`:''}
  ${F.id?`<button class="btn danger" style="margin-top:10px" onclick="const id=F.id;ask('刪除這筆？','刪除',()=>delTx(id),1)">刪除這筆</button>`:''}`)}
@@ -466,7 +476,7 @@ function drawTx(){const sv=F.type==='save',pr=F.type==='proxy';const c=sv||pr?[]
 function proxyBlock(){const sync="F.pname=$('#pN').value;F.pdue=$('#pD').value;F.mine=$('#pM')?$('#pM').value:'';F.mcat=$('#pC')?$('#pC').value:F.mcat";
  return`<div class="seg" style="margin-top:8px"><button class="${F.pdir==='in'?'on':''}" onclick="${sync};F.pdir='in';drawTx()">📥 代收</button><button class="${F.pdir==='out'?'on':''}" onclick="${sync};F.pdir='out';drawTx()">📤 代墊</button></div>
  <input id="pN" value="${esc(F.pname||'')}" placeholder="${F.pdir==='in'?'幫誰代收？':'幫誰代墊？'}" style="margin-top:8px">
- <label class="f" style="margin:8px 0 0"><span>預計${F.pdir==='in'?'轉交':'收回'}日期（選填，快到時提醒）</span><input id="pD" type="date" value="${esc(F.pdue||'')}"></label>
+ <label class="f" style="margin:8px 0 0"><span>預計${F.pdir==='in'?'轉交':'收回'}日期（選填，快到時提醒）</span>${dateBtn('pD',F.pdue,'','選日期')}</label>
  ${F.pdir==='out'?`<div class="row" style="margin-top:8px"><input id="pM" type="number" inputmode="numeric" value="${esc(F.mine||'')}" placeholder="我的份（選填）" style="flex:1.3"><select id="pC" style="flex:1">${cats('out').map(([c,e])=>`<option ${c===(F.mcat||lastCat('out'))?'selected':''}>${e} ${c}</option>`).join('')}</select></div><div class="small mute" style="margin:4px 2px">我的份算支出，剩下的等對方還</div>`:''}`}
 function commitProxy(amt){const name=($('#pN').value||'').trim(),due=$('#pD').value,mine=Math.max(0,+($('#pM')?.value||0)),mcat=($('#pC')?.value||'').split(' ').slice(1).join(' ')||lastCat('out');if(!name)return toast('請填對象');if(mine>=amt)return toast('我的份不能大於等於總金額');
  const others=amt-mine,did='d'+Date.now().toString(36),ts=Date.now().toString(36),dir=F.pdir;
@@ -524,7 +534,7 @@ function icsDebts(){icsSave('小金庫-債主',debts().filter(d=>d.left>0&&d.nex
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v11';
+const APPV='v12';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
