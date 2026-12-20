@@ -40,6 +40,7 @@ h2{font-size:15px;margin:18px 4px 8px;color:var(--mute);font-weight:700}
 .arr{background:var(--red2);border-radius:12px;padding:10px 12px;margin:8px 0}
 .datebtn{position:relative;display:flex;align-items:center;justify-content:center;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;font-size:16px;white-space:nowrap;overflow:hidden}.datebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0}
 .icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}.icongrid button{font-size:26px;height:50px;border-radius:12px;background:var(--bg)}
+.fold b{white-space:nowrap}.btn.sm{white-space:nowrap}.remind .row>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pill{white-space:nowrap}
 .fold{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:40px}.fold .chev{color:var(--mute);font-size:16px;width:16px;text-align:center}
 .remind{background:var(--gold2);border:1px solid var(--gold)}.remind.late{background:var(--red2);border-color:var(--red)}
 .sum4{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-bottom:12px;background:var(--card);border-radius:var(--r);box-shadow:0 1px 0 var(--line);padding:4px}.sum4 .card{margin:0;padding:10px 12px;background:none;box-shadow:none}.sum4 b{display:block;font-size:18px;font-weight:900}
@@ -220,7 +221,7 @@ function fixedRow(f){if(SORT.fx)return`<div class="tx"><div class="ic">${icon('o
 // 多賺的錢：還沒決定怎麼用之前不算進預算；決定「存起來」的部分不算進本月要存的進度（避免重複扣）
 const extraOf=ym=>S().extra?.[ym]||{handled:0,keep:0,saved:0};
 const pendingExtra=ym=>{const e=extraOf(ym),over=sums(ym).inc-S().income;return S().incLow?.[ym]?0:Math.max(0,over-e.handled)};
-function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),ex=extraOf(ym),inc=S().incLow?.[ym]?s.inc:Math.min(Math.max(S().income,s.inc),S().income+ex.keep+ex.saved),savEff=Math.max(0,s.sav-ex.saved);const left=daysIn(ym)-(+today().slice(8))+1;
+function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),e0=extraOf(ym),over=Math.max(0,s.inc-S().income),kept=Math.min(e0.keep,over),ex={keep:kept,saved:Math.min(e0.saved,over-kept)},inc=S().incLow?.[ym]?s.inc:S().income+ex.keep+ex.saved,savEff=Math.max(0,s.sav-ex.saved);const left=daysIn(ym)-(+today().slice(8))+1;
  const fx=fixedOf(ym),arr=arrears(),arrPaidNow=monthTx(ym).filter(t=>t.type==='out'&&t.fixed&&t.fm&&t.fm<ym).reduce((a,t)=>a+t.amt,0);
  // 本月固定支出＝本月帳單＋還欠的上月欠費＋這個月已經補繳的欠費
  const fixed=fx.reduce((a,f)=>a+f.res,0)+arr.reduce((a,x)=>a+x.owe,0)+arrPaidNow,fixedPaid=monthTx(ym).filter(t=>t.type==='out'&&t.fixed).reduce((a,t)=>a+t.amt,0),varOut=s.out-fixedPaid;
@@ -334,7 +335,7 @@ let RP={};function openRepay(i){const d=debts()[i];RP={i,acc:lastAcc()};const A=
  <div class="small mute" style="margin:4px 0">${d.dir==='owe'?'從哪個帳戶付':'存進哪個帳戶'}</div><div class="months" style="flex-wrap:wrap" id="rAcc">${A.map(a=>`<button class="${RP.acc===a.id?'on':''}" onclick="RP.acc='${a.id}';document.querySelectorAll('#rAcc button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${esc(a.emoji+' '+a.name)}</button>`).join('')}</div>
  <button class="btn" style="margin-top:12px" onclick="doRepay()">確定</button>`);setTimeout(()=>$('#rA')?.select(),50)}
 function doRepay(){const d=debts()[RP.i],v=+$('#rA').value;if(!(v>0))return toast('請填金額');if(v>d.left)return toast(`只剩 ${money(d.left)}`);
- putTx({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:'debt',debt:d.id,amt:v,acc:RP.acc,cat:'還款',note:(d.dir==='owe'?'還給 ':'收到 ')+d.name,date:today()});closeSheet();toast(v>=d.left?`🎉 「${d.name}」結清了！`:`已記下，還剩 ${money(d.left-v)}`)}
+ putTx({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:'debt',debt:d.id,amt:v,acc:RP.acc,cat:'還款',note:(d.proxy?(d.dir==='owe'?'轉交給 ':'收回 '):(d.dir==='owe'?'還給 ':'收到 '))+d.name,date:today()});closeSheet();toast(v>=d.left?`🎉 「${d.name}」結清了！`:`已記下，還剩 ${money(d.left-v)}`)}
 const totalSaved=()=>Object.values(TX).reduce((a,t)=>a+sv(t),0);
 
 // ================= 畫面 =================
@@ -400,7 +401,7 @@ function todoCard(p){const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days
  return`<div class="card remind ${late?'late':''}"><b>📋 待辦</b>${rows.join('')}</div>`}
 const bestGoal=()=>{const ym=curYM();let best='',gap=0;S().goals.forEach((g,i)=>{const r=goalNeed(g,i,ym)-goalThisMonth(g,i,ym);if(r>gap){gap=r;best=gid(g,i)}});return best};
 const goalName=id=>{const i=S().goals.findIndex((g,k)=>gid(g,k)===id);return i>=0?'存進「'+S().goals[i].name+'」':'存款'};
-function txRow(t){return`<div class="tx" onclick="${t.type==='proxy'?`ask('刪除這筆代收代墊？債主裡對應的那筆也會一起刪掉。','刪除',()=>delProxy('${esc(t.id)}'),1)`:t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':t.type==='proxy'?(t.dir==='in'?'📥':'📤'):icon(t.type,t.cat)}</div><div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='proxy'?(t.dir==='in'?'代收・待轉交':'代墊・待收回'):t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):esc(t.cat)+accTag(t)}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='proxy'?(t.dir==='in'?'+':'-'):t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.amt)}</div></div>`}
+function txRow(t){return`<div class="tx" onclick="${t.type==='proxy'?`ask('刪除這筆代收代墊？債主裡對應的那筆也會一起刪掉。','刪除',()=>delProxy('${esc(t.id)}'),1)`:t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':t.type==='proxy'?(t.dir==='in'?'📥':'📤'):icon(t.type,t.cat)}</div><div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='proxy'?(t.dir==='in'?'代收':'代墊')+accTag({...t,type:'in'}):t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):esc(t.cat)+accTag(t)}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='proxy'?(t.dir==='in'?'+':'-'):t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.amt)}</div></div>`}
 const accTag=t=>(t.type==='in'||t.type==='out')&&accounts().length>1?'・'+esc(accById(t.acc||firstOf('daily'))?.name||''):'';
 function monthPicker(){const m=VIEWM||curYM();const all=[...new Set([curYM(),...Object.values(TX).map(t=>ymOf(t.date))])].sort().reverse();
  return`<div class="months">${all.map(x=>`<button class="${x===m?'on':''}" onclick="VIEWM='${x}';render()">${x.slice(0,4)}/${+x.slice(5)}</button>`).join('')}</div>`}
@@ -534,7 +535,7 @@ function icsDebts(){icsSave('小金庫-債主',debts().filter(d=>d.left>0&&d.nex
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v12';
+const APPV='v13';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
