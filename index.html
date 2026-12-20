@@ -19,7 +19,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC",system-ui,sans-serif}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;font-size:16px}
+input[type=month],input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:46px;text-align:left}
+input,select{min-width:0;max-width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;font-size:16px}
 #app{max-width:480px;margin:0 auto;min-height:100vh;padding:14px 14px calc(110px + env(safe-area-inset-bottom))}
 h1{font-size:22px;margin:4px 2px 12px;font-weight:900;display:flex;justify-content:space-between;align-items:center}
 h1 small{font-size:13px;font-weight:500;color:var(--mute)}
@@ -33,8 +34,9 @@ h2{font-size:15px;margin:18px 4px 8px;color:var(--mute);font-weight:700}
 .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:6px;transition:width .4s}
 .hero .bar{background:rgba(255,255,255,.28)}.hero .bar i{background:#fff}
 .arr{background:var(--red2);border-radius:12px;padding:10px 12px;margin:8px 0}
+.fold{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:40px}.fold .chev{color:var(--mute);font-size:16px;width:16px;text-align:center}
 .remind{background:var(--gold2);border:1px solid var(--gold)}.remind.late{background:var(--red2);border-color:var(--red)}
-.sum4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.sum4 .card{margin:0;padding:12px 14px}.sum4 b{display:block;font-size:21px;font-weight:900}.sum4 .asset{cursor:pointer}.sum4 .asset b{font-size:21px}
+.sum4{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-bottom:12px;background:var(--card);border-radius:var(--r);box-shadow:0 1px 0 var(--line);padding:4px}.sum4 .card{margin:0;padding:10px 12px;background:none;box-shadow:none}.sum4 b{display:block;font-size:18px;font-weight:900}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.grid3 b{display:block;font-size:17px}
 .tx{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}.tx:last-child{border:0}
 .ic{width:40px;height:40px;border-radius:12px;background:var(--acc2);display:grid;place-items:center;font-size:20px;flex:none}
@@ -65,7 +67,8 @@ label.f{display:block;margin:10px 0}label.f>span{display:block;font-size:13px;co
 .empty{text-align:center;color:var(--mute);padding:30px 10px}
 .badges{display:flex;gap:6px;flex-wrap:wrap}.badges span{font-size:12px;padding:3px 8px;border-radius:10px;background:var(--bg)}
 .badges .y{background:var(--acc2);color:var(--acc);font-weight:700}.badges .n{color:var(--red)}
-.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:14px;z-index:20;animation:up .2s}
+.toast .undo{margin-left:12px;color:#f3c84b;font-weight:900;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:120px;display:flex;align-items:center;white-space:nowrap;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:14px;z-index:20;animation:up .2s}
 </style>
 </head>
 <body>
@@ -94,7 +97,12 @@ const curYM=()=>today().slice(0,7);
 const daysIn=ym=>{const [y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate()};
 const addM=(ym,k)=>{let [y,m]=ym.split('-').map(Number);m+=k;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return`${y}-${pad2(m)}`};
 const mLabel=ym=>`${+ym.slice(5)} 月`;
-const icon=(type,cat)=>type==='save'?'🐷':type==='xfer'?'⇄':type==='debt'?'🧾':(CAT[type]?.find(c=>c[0]===cat)||['','📦'])[1];
+// 分類：可以自訂（存在設定裡），沒自訂就用預設
+let CATT='out';
+function addCat(){const n=$('#ncN').value.trim(),e=$('#ncE').value.trim()||'🏷️';if(!n)return toast('請填分類名稱');if(cats(CATT).some(c=>c[0]===n))return toast('已經有這個分類了');editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[CATT]=[...cats(CATT),[n,e]]});toast('已新增分類')}
+function delCat(type,k){const c=cats(type)[k];if(cats(type).length<=1)return toast('至少要留一個分類');ask(`刪除「${esc(c[1]+' '+c[0])}」分類？已經記過的帳不會受影響。`,'刪除',()=>editSet(s=>{s.cats={out:cats('out'),in:cats('in'),...(s.cats||{})};s.cats[type]=cats(type).filter((x,i)=>i!==k)}),1)}
+const cats=type=>S().cats?.[type]||CAT[type];
+const icon=(type,cat)=>type==='save'?'🐷':type==='xfer'?'⇄':type==='debt'?'🧾':(cats(type)?.find(c=>c[0]===cat)||CAT[type]?.find(c=>c[0]===cat)||['','📦'])[1];
 const gid=(g,i)=>g.id||('g'+i);
 const sv=t=>t.type==='save'?(t.w?-t.amt:t.amt):0; // 存入為正、提領為負
 const goalSaved=(g,i)=>g.saved+Object.values(TX).reduce((a,t)=>a+((t.goal||'')===gid(g,i)?sv(t):0),0);
@@ -108,7 +116,7 @@ const monthTarget=ym=>S().goals.reduce((a,g,i)=>a+goalNeed(g,i,ym),0);
 const goalOf=ym=>ym>=curYM()?monthTarget(ym):(S().goalHist?.[ym]??0); // 過去的月份用當時記下的數字，沒有紀錄就不算
 const goalThisMonth=(g,i,ym)=>{const id=gid(g,i);return monthTx(ym).reduce((a,t)=>a+((t.goal||'')===id?sv(t):0),0)};
 let ASKFN=null;function ask(msg,ok,fn,danger){ASKFN=fn;openSheet(`<p style="font-size:16px;margin:4px 0 14px">${msg}</p><button class="btn ${danger?'danger':''}" onclick="const f=ASKFN;ASKFN=null;closeSheet();f&&f()">${ok}</button><button class="btn ghost" style="margin-top:8px" onclick="ASKFN=null;closeSheet()">取消</button>`)}
-function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),1800)}
+function toast(t,undo){document.querySelectorAll('.toast').forEach(x=>x.remove());const e=document.createElement('div');e.className='toast';e.textContent=t;if(undo){const b=document.createElement('button');b.textContent='復原';b.className='undo';b.onclick=()=>{undo();e.remove();toast('已復原')};e.appendChild(b)}document.body.appendChild(e);setTimeout(()=>e.remove(),undo?4000:1800)}
 
 // ================= 儲存（雲端：只有自己看得到；沒有雲端時存在這台手機）=================
 const LK='xiaojinku-v1';
@@ -123,8 +131,37 @@ async function boot(){render();if(!window.claude?.use)return goLocal();
  if(!db||!uid){clearTimeout(timer);return goLocal()}
  db.collection(`data/users/${uid}/lists/tx`).onSnapshot(snap=>{if(local)return;const o={};snap.docs.forEach(d=>o[d.id]=d.data());TX=o;if(!snap.metadata?.fromCache){txReady=true;clearTimeout(timer);autoFixed()}render()},()=>goLocal('讀取失敗，先存在這台手機'));
  db.doc(`data/users/${uid}/settings`).onSnapshot(snap=>{if(local)return;if(snap.exists)SET=snap.data();if(!snap.metadata?.fromCache){setReady=true;autoFixed()}render()},()=>{})}
-function goLocal(msg){if(local)return;local=true;try{const o=JSON.parse(localStorage.getItem(LK)||'{}');TX=o.TX||{};SET=o.SET||null}catch(e){}setReady=txReady=true;if(msg)toast(msg);autoFixed();render()}
+function goLocal(msg){if(local)return;local=true;try{const o=JSON.parse(localStorage.getItem(LK)||'{}');TX=o.TX||{};SET=o.SET||null}catch(e){}setReady=txReady=true;if(msg)toast(msg);render();setTimeout(afterReady,60)}
 // 帳單到達日到了、還沒填金額 → 打開 APP 時主動問；按「帳單還沒到」就明天再問
+// 打開時依序：第一次的設定 → 月初成績單 → 帳單到了嗎
+function afterReady(){if(!sheet.hidden)return;if(needOnboard())return startOnboard();if(needReport())return showReport();autoFixed()}
+// ---------- 新用戶 3 步驟設定
+const startYM=day=>day<+today().slice(8)?addM(curYM(),1):curYM(); // 這個月的繳費日已經過了，就從下個月開始
+const needOnboard=()=>!SET&&!Object.keys(TX).length;
+let OB=null;function startOnboard(){OB={step:1,income:'',accs:[{name:'現金',emoji:'💵',kind:'daily',bal:''},{name:'',emoji:'🏦',kind:'daily',bal:''}],fx:[{name:'',amt:'',day:''}]};drawOB()}
+function obSync(){if(OB.step===1)OB.income=$('#obI').value;if(OB.step===2)OB.accs.forEach((a,k)=>{a.name=$('#obAn'+k).value;a.bal=$('#obAb'+k).value;a.kind=$('#obAk'+k).value});if(OB.step===3)OB.fx.forEach((f,k)=>{f.name=$('#obFn'+k).value;f.amt=$('#obFa'+k).value;f.day=$('#obFd'+k).value})}
+function drawOB(){const st=`<div class="small mute">第 ${OB.step} / 3 步</div>`;let h='';
+ if(OB.step===1)h=`<b style="font-size:18px">👋 歡迎使用小金庫</b>${st}<label class="f"><span>你每個月大概收入多少？</span><input id="obI" type="number" inputmode="numeric" value="${esc(OB.income)}" placeholder="例如 35000"></label>`;
+ if(OB.step===2)h=`<b style="font-size:18px">💰 你的錢放在哪裡？</b>${st}<p class="small mute">填你現在每個地方有多少錢，之後記帳會自動加減。</p>${OB.accs.map((a,k)=>`<div class="row" style="margin:6px 0"><input id="obAn${k}" value="${esc(a.name)}" placeholder="例如：郵局" style="flex:1.3"><input id="obAb${k}" type="number" inputmode="numeric" value="${esc(a.bal)}" placeholder="餘額" style="flex:1"><select id="obAk${k}" style="flex:.9"><option value="daily" ${a.kind==='daily'?'selected':''}>日常</option><option value="save" ${a.kind==='save'?'selected':''}>儲蓄</option></select></div>`).join('')}<button class="btn ghost sm" onclick="obSync();OB.accs.push({name:'',emoji:'🏦',kind:'daily',bal:''});drawOB()">＋ 再加一個</button>`;
+ if(OB.step===3)h=`<b style="font-size:18px">📌 每個月固定要繳的錢</b>${st}<p class="small mute">房租、電信、保險……沒有可以直接完成。</p>${OB.fx.map((f,k)=>`<div class="row" style="margin:6px 0"><input id="obFn${k}" value="${esc(f.name)}" placeholder="名稱" style="flex:1.3"><input id="obFa${k}" type="number" inputmode="numeric" value="${esc(f.amt)}" placeholder="金額" style="flex:1"><input id="obFd${k}" type="number" inputmode="numeric" value="${esc(f.day)}" placeholder="幾號" style="flex:.7"></div>`).join('')}<button class="btn ghost sm" onclick="obSync();OB.fx.push({name:'',amt:'',day:''});drawOB()">＋ 再加一個</button>`;
+ openSheet(h+`<div class="row" style="margin-top:14px">${OB.step>1?`<button class="btn ghost" style="flex:1" onclick="obSync();OB.step--;drawOB()">上一步</button>`:''}<button class="btn" style="flex:2" onclick="obNext()">${OB.step<3?'下一步':'完成'}</button></div>${OB.step===1?'<button class="small mute" style="width:100%;margin-top:12px" onclick="obSkip()">先跳過，之後再設定</button>':''}`)}
+function obNext(){obSync();if(OB.step===1&&!(+OB.income>0))return toast('請填大概的月收入');if(OB.step<3){OB.step++;return drawOB()}
+ const accs=OB.accs.filter(a=>a.name.trim()).map((a,k)=>({id:k===0?'main':'a'+Date.now().toString(36)+k,name:a.name.trim().slice(0,16),emoji:a.kind==='save'?'🐷':a.emoji,kind:a.kind,start:+a.bal||0}));
+ if(!accs.some(a=>a.kind==='save'))accs.push({id:'sav',name:'儲蓄帳戶',emoji:'🐷',kind:'save',start:0});if(!accs.some(a=>a.kind==='daily'))accs.unshift({id:'main',name:'日常帳戶',emoji:'💵',kind:'daily',start:0});
+ const fx=OB.fx.filter(f=>f.name.trim()&&+f.amt>0).map((f,k)=>{const day=Math.max(1,Math.min(31,+f.day||5));return{id:Date.now().toString(36)+k,name:f.name.trim().slice(0,20),amt:+f.amt,day,cat:'帳單',since:startYM(day)}});
+ editSet(s=>{s.income=+OB.income;s.accounts=accs;s.fixed=fx;s.onboarded=1;s.reportSeen=curYM()});closeSheet();toast('設定完成！按下面的「＋」開始記帳')}
+function obSkip(){editSet(s=>{s.onboarded=1;s.reportSeen=curYM()});closeSheet()}
+// ---------- 月初成績單（每個月第一次打開，看上個月）
+const needReport=()=>{const pm=addM(curYM(),-1);return S().reportSeen!==curYM()&&monthTx(pm).length>0};
+function showReport(){const pm=addM(curYM(),-1),s=sums(pm),s2=sums(addM(pm,-1)),g=goalOf(pm),top=Object.entries(s.byCat).sort((a,b)=>b[1]-a[1]).slice(0,3);
+ const diff=s2.out?Math.round((s.out-s2.out)/s2.out*100):null;
+ openSheet(`<b style="font-size:18px">📊 ${+pm.slice(5)} 月成績單</b>
+ <div class="grid3" style="margin:12px 0"><div><span class="small mute">收入</span><b class="pos">${money(s.inc)}</b></div><div><span class="small mute">支出</span><b class="neg">${money(s.out)}</b></div><div><span class="small mute">已存</span><b style="color:var(--gold)">${money(s.sav)}</b></div></div>
+ ${g?`<p style="font-size:16px;margin:8px 0">${s.sav>=g?`🎉 存款目標 ${money(g)} 達成！`:`存款目標 ${money(g)}，還差 ${money(g-s.sav)}`}</p>`:''}
+ ${diff!=null?`<p class="small">支出比前一個月${diff>0?`<b class="neg">多 ${diff}%</b>`:diff<0?`<b class="pos">少 ${-diff}%</b>`:'一樣'}</p>`:''}
+ ${top.length?`<p class="small mute" style="margin:10px 0 4px">花最多的分類</p>${top.map(([c,v])=>`<div class="row small" style="padding:3px 0">${icon('out',c)} ${esc(c)}<span class="sp"></span>${money(v)}</div>`).join('')}`:''}
+ <button class="btn" style="margin-top:14px" onclick="closeReport()">${s.sav>=g&&g?'繼續保持！':'這個月加油！'}</button>`)}
+function closeReport(){editSet(s=>{s.reportSeen=curYM()});closeSheet();setTimeout(autoFixed,300)}
 let ASKED={};function autoFixed(){if(!(txReady&&setReady)||!sheet.hidden)return;const f=fixedOf(curYM()).find(f=>f.waiting&&S().snooze?.[f.id]!==today()&&!ASKED[f.id]);if(f){editSet(s=>{s.snooze={...(s.snooze||{}),[f.id]:today()}});askBill(f.id)}} // 一天只自動跳一次，直到填好金額
 // 填本月帳單金額：只有這一個畫面（手動點、帳單到達日自動問、繳費時還不知道金額，都用它）
 function billSheet(id,o={}){const f=fixedOf(curYM()).find(x=>x.id===id);if(!f)return;ASKED[id]=1;
@@ -185,6 +222,10 @@ const assets=()=>{const b=balances();let saved=0,cash=0;for(const a of accounts(
  const owe=sum(d=>d.dir==='owe'),lend=sum(d=>d.dir==='lend'),oweIn=sum(d=>d.dir==='owe'&&d.inAsset),lendIn=sum(d=>d.dir==='lend'&&d.inAsset);
  // 總資產＝帳戶＋勾選「計入總資產」的債（別人欠我加、我欠人減）；沒勾的只列在債主裡
  return{saved,cash,total:saved+cash,owe,lend,oweIn,lendIn,sum:saved+cash+lendIn-oweIn,oweOut:owe-oweIn,lendOut:lend-lendIn}};
+// 摺疊：首頁的區塊預設收起來，點標題展開（記在這支手機）
+let OPEN={};try{OPEN=JSON.parse(localStorage.getItem('xjk-open')||'{}')}catch(e){}
+function tog(k){OPEN[k]=!OPEN[k];try{localStorage.setItem('xjk-open',JSON.stringify(OPEN))}catch(e){}render()}
+const foldHead=(k,title,summary)=>`<div class="fold" onclick="tog('${k}')"><b>${title}</b><span class="sp"></span><span class="small">${summary}</span><span class="chev">${OPEN[k]?'▾':'▸'}</span></div>`;
 // 排序：帳戶、每月固定支出、債主共用
 const SORT={fx:false,debt:false};
 const arrows=(k,n,fn)=>`<div class="row" style="gap:6px"><button class="btn sm ghost" style="width:42px;height:38px;${k===0?'opacity:.3':''}" ${k===0?'disabled':''} onclick="event.stopPropagation();${fn}(${k},-1)">↑</button><button class="btn sm ghost" style="width:42px;height:38px;${k===n-1?'opacity:.3':''}" ${k===n-1?'disabled':''} onclick="event.stopPropagation();${fn}(${k},1)">↓</button></div>`;
@@ -192,7 +233,7 @@ const swapIn=(key,i,d)=>editSet(s=>{const a=s[key];const j=i+d;if(!a||j<0||j>=a.
 const moveFx=(i,d)=>swapIn('fixed',i,d),moveDebt=(i,d)=>swapIn('debts',i,d);
 const sortBtn=(k,n)=>n>1?`<button class="btn sm ${SORT[k]?'':'ghost'}" onclick="SORT['${k}']=!SORT['${k}'];render()">${SORT[k]?'完成':'排序'}</button>`:'';
 let SORTACC=false;function moveAcc(id,dir){editSet(s=>{ensureAccs(s);const i=s.accounts.findIndex(a=>a.id===id),j=i+dir;if(j<0||j>=s.accounts.length)return;[s.accounts[i],s.accounts[j]]=[s.accounts[j],s.accounts[i]]})}
-function accSection(){const b=balances(),A=accounts();return`<div class="row" style="margin:18px 4px 8px"><h2 style="margin:0">帳戶</h2><span class="sp"></span>${A.length>1?`<button class="btn sm ${SORTACC?'':'ghost'}" onclick="SORTACC=!SORTACC;render()">${SORTACC?'完成':'排序'}</button>`:''}</div><div class="card">${A.map((a,k)=>`<div class="tx" onclick="${SORTACC?'':`editAcc('${a.id}')`}"><div class="ic">${esc(a.emoji||'💵')}</div><div class="n"><div>${esc(a.name)}</div><div class="small mute">${a.kind==='save'?'儲蓄':'日常'}</div></div>${SORTACC?`<div class="row" style="gap:6px"><button class="btn sm ghost" style="width:42px;height:38px" ${k===0?'disabled style="opacity:.3;width:42px;height:38px"':''} onclick="moveAcc('${a.id}',-1)">↑</button><button class="btn sm ghost" style="width:42px;height:38px" ${k===A.length-1?'disabled style="opacity:.3;width:42px;height:38px"':''} onclick="moveAcc('${a.id}',1)">↓</button></div>`:`<div class="amt ${b[a.id]<0?'neg':''}">${money(b[a.id])}</div>`}</div>`).join('')}
+function accSection(){const b=balances(),A=accounts();const tot=A.reduce((x,a)=>x+b[a.id],0);if(!OPEN.acc)return`<div class="card">${foldHead('acc','💰 帳戶',`${A.length} 個・<b>${money(tot)}</b>`)}</div>`;return`<div class="card">${foldHead('acc','💰 帳戶',`${A.length} 個・<b>${money(tot)}</b>`)}${A.length>1?`<div class="row" style="justify-content:flex-end"><button class="btn sm ${SORTACC?'':'ghost'}" onclick="SORTACC=!SORTACC;render()">${SORTACC?'完成':'排序'}</button></div>`:''}${A.map((a,k)=>`<div class="tx" onclick="${SORTACC?'':`editAcc('${a.id}')`}"><div class="ic">${esc(a.emoji||'💵')}</div><div class="n"><div>${esc(a.name)}</div><div class="small mute">${a.kind==='save'?'儲蓄':'日常'}</div></div>${SORTACC?`<div class="row" style="gap:6px"><button class="btn sm ghost" style="width:42px;height:38px" ${k===0?'disabled style="opacity:.3;width:42px;height:38px"':''} onclick="moveAcc('${a.id}',-1)">↑</button><button class="btn sm ghost" style="width:42px;height:38px" ${k===A.length-1?'disabled style="opacity:.3;width:42px;height:38px"':''} onclick="moveAcc('${a.id}',1)">↓</button></div>`:`<div class="amt ${b[a.id]<0?'neg':''}">${money(b[a.id])}</div>`}</div>`).join('')}
  <div class="row" style="margin-top:8px"><button class="btn ghost" onclick="editAcc('')">＋ 新增帳戶</button><button class="btn ghost" onclick="openXfer()">⇄ 轉帳</button></div></div>`}
 function ensureAccs(s){if(!s.accounts||!s.accounts.length){const st=s.start||{};s.accounts=[{id:'main',name:'日常帳戶',emoji:'💵',kind:'daily',start:st.cash||0},{id:'sav',name:'儲蓄帳戶',emoji:'🏦',kind:'save',start:st.saved||0}]}}
 function editAcc(id){const a=id?accById(id):{name:'',emoji:'🏦',kind:'daily',start:0};const bal=id?balances()[id]:0;
@@ -213,28 +254,42 @@ function doXfer(){const v=+$('#xfA').value;if(!(v>0))return toast('請填金額'
 
 // ================= 債主 =================
 // dir：owe 我欠人、lend 別人欠我；kind：loan 分期（每月 day 號還 per）、person 約好某天（due）還
-function debts(){return(S().debts||[]).map((d,i)=>{const paid=Object.values(TX).filter(t=>t.type==='debt'&&t.debt===d.id).reduce((a,t)=>a+t.amt,0);const left=Math.max(0,d.total-paid);
+// 分期試算：本金 P、每期 per、年利率 rate → 模擬每期還款，得到期數和含利息總額
+function amort(P,per,rate){const i=(rate||0)/1200;if(!(per>0))return null;if(i>0&&per<=P*i+.01)return{bad:1};let bal=P,n=0,tot=0;while(bal>0.5&&n<600){const it=bal*i,pay=Math.min(per,bal+it);bal=bal+it-pay;tot+=pay;n++}return{n,tot:Math.round(tot)}}
+const ceil100=x=>Math.ceil(x/100)*100;
+function perFromN(P,n,rate){const i=(rate||0)/1200;return ceil100(i>0?P*i/(1-Math.pow(1+i,-n)):P/n)}
+// 每期金額、還完月份、期數三選一：給哪個就推另外兩個
+function loanPlan(P,first,o){let per=o.per>0?o.per:0,n=0;if(!per&&o.n>0)n=o.n;else if(!per&&o.end)n=Math.max(1,mDiff(first,o.end)+1);if(!per&&n)per=perFromN(P,n,o.rate);if(!per)return null;const a=amort(P,per,o.rate);if(!a)return null;if(a.bad)return{bad:1,per};return{per,n:a.n,tot:a.tot,end:addM(first,a.n-1)}}
+function debts(){return(S().debts||[]).map((d,i)=>{const paid=Object.values(TX).filter(t=>t.type==='debt'&&t.debt===d.id).reduce((a,t)=>a+t.amt,0);const owed=d.payTotal||d.total;const left=Math.max(0,owed-paid);
  let next=null,days=null;const td=today();if(left>0){if(d.kind==='loan'&&d.day&&d.first&&d.first>curYM()){next=`${d.first}-${pad2(Math.min(d.day,daysIn(d.first)))}`}else if(d.kind==='loan'&&d.day){const ym=curYM();const thisM=`${ym}-${pad2(Math.min(d.day,daysIn(ym)))}`;const born=d.start||(/^d[0-9a-z]+$/.test(d.id)?new Date(parseInt(d.id.slice(1),36)).toISOString().slice(0,10):'');const paidThisM=Object.values(TX).some(t=>t.type==='debt'&&t.debt===d.id&&ymOf(t.date)===ym);next=paidThisM||(born&&thisM<born)?(()=>{const n=addM(ym,1);return`${n}-${pad2(Math.min(d.day,daysIn(n)))}`})():thisM}else if(d.due)next=d.due;
   if(next)days=Math.round((new Date(next+'T00:00')-new Date(td+'T00:00'))/864e5)}
  const per=d.kind==='loan'?(d.per||0):left;return{...d,i,paid,left,next,days,per:Math.min(per||left,left),periods:d.kind==='loan'&&d.per?Math.ceil(left/d.per):null}})}
 const debtById=id=>(S().debts||[]).find(d=>d.id===id);
 const dTag=d=>d.left<=0?'<span class="pill">已結清</span>':d.days==null?'':d.days<0?`<span class="pill bad">過期 ${-d.days} 天</span>`:d.days===0?'<span class="pill bad">今天</span>':d.days<=3?`<span class="pill warn">${d.days} 天後</span>`:'';
-function debtSection(){const D=debts(),a=assets();if(SORT.debt)return`<div class="row" style="margin:18px 4px 8px"><h2 style="margin:0">債主</h2><span class="sp"></span>${sortBtn('debt',D.length)}</div><div class="card">${D.map((d,k)=>`<div class="tx"><div class="ic">${d.dir==='owe'?'🧾':'🤝'}</div><div class="n"><div>${esc(d.name)}</div></div>${arrows(k,D.length,'moveDebt')}</div>`).join('')}</div>`;return`<div class="row" style="margin:18px 4px 8px"><h2 style="margin:0">債主</h2><span class="sp"></span>${sortBtn('debt',D.length)}</div><div class="card">${D.length?`<div class="row small" style="margin-bottom:4px"><span class="neg">我欠人 ${money(a.owe)}</span><span class="sp"></span><span class="pos">別人欠我 ${money(a.lend)}</span></div>`+D.map(d=>`<div class="tx" onclick="editDebt(${d.i})"><div class="ic">${d.dir==='owe'?'🧾':'🤝'}</div><div class="n"><div>${esc(d.name)} ${dTag(d)}</div><div class="small mute" style="white-space:normal">${d.dir==='owe'?'我欠':'欠我'}${d.inAsset?'・計入總資產':''}・${d.kind==='loan'?`每月 ${d.day} 號還 ${money(d.per)}${d.periods?`・還剩 ${d.periods} 期`:''}`:d.next?`${+d.next.slice(5,7)}/${+d.next.slice(8)} 要${d.dir==='owe'?'還':'收'}`:'沒有約定日期'}</div>
- <div class="bar" style="height:5px;margin-top:4px"><i style="width:${d.total?Math.min(100,d.paid/d.total*100):0}%;background:${d.dir==='owe'?'var(--red)':'var(--acc)'}"></i></div></div>
+function debtSection(){const D=debts(),a=assets();const hd=foldHead('debt','🧾 債主',D.length?`<span class="neg">我欠 ${money(a.owe)}</span>${a.lend?`・<span class="pos">欠我 ${money(a.lend)}</span>`:''}`:'');if(!OPEN.debt)return`<div class="card">${hd}</div>`;const sb=D.length>1?`<div class="row" style="justify-content:flex-end;gap:6px"><button class="btn sm ghost" onclick="icsDebts()">📅 加到行事曆</button>${sortBtn('debt',D.length)}</div>`:D.length?`<div class="row" style="justify-content:flex-end"><button class="btn sm ghost" onclick="icsDebts()">📅 加到行事曆</button></div>`:'';if(SORT.debt)return`<div class="card">${hd}${sb}${D.map((d,k)=>`<div class="tx"><div class="ic">${d.dir==='owe'?'🧾':'🤝'}</div><div class="n"><div>${esc(d.name)}</div></div>${arrows(k,D.length,'moveDebt')}</div>`).join('')}</div>`;return`<div class="card">${hd}${sb}${D.length?D.map(d=>`<div class="tx" onclick="editDebt(${d.i})"><div class="ic">${d.dir==='owe'?'🧾':'🤝'}</div><div class="n"><div>${esc(d.name)} ${dTag(d)}</div><div class="small mute" style="white-space:normal">${d.dir==='owe'?'我欠':'欠我'}${d.inAsset?'・計入總資產':''}・${d.kind==='loan'?`每月 ${d.day} 號還 ${money(d.per)}${d.periods?`・還剩 ${d.periods} 期`:''}${d.first&&d.first>curYM()?`・${d.first.replace('-','/')} 開始`:''}`:d.next?`${+d.next.slice(5,7)}/${+d.next.slice(8)} 要${d.dir==='owe'?'還':'收'}`:'沒有約定日期'}</div>
+ <div class="bar" style="height:5px;margin-top:4px"><i style="width:${(d.payTotal||d.total)?Math.min(100,d.paid/(d.payTotal||d.total)*100):0}%;background:${d.dir==='owe'?'var(--red)':'var(--acc)'}"></i></div></div>
  <div style="text-align:right"><div class="amt ${d.dir==='owe'?'neg':'pos'}">${money(d.left)}</div>${d.left>0?`<button class="btn sm" style="margin-top:4px" onclick="event.stopPropagation();openRepay(${d.i})">${d.dir==='owe'?'還款':'收款'}</button>`:''}</div></div>`).join(''):'<p class="small mute" style="margin:4px 0">貸款、借來或借出去的錢都記在這裡。</p>'}
  <button class="btn ghost" style="margin-top:8px" onclick="editDebt(-1)">＋ 新增債主</button></div>`}
 function editDebt(i){const d=i>=0?S().debts[i]:{name:'',dir:'owe',kind:'person',total:'',day:5,per:'',due:''};
- openSheet(`<b>${i>=0?'編輯':'新增'}債主</b><div class="seg" style="margin:8px 0"><button id="dO" class="${d.dir==='owe'?'on':''}" onclick="this.classList.add('on');$('#dL').classList.remove('on')">🧾 我欠人</button><button id="dL" class="${d.dir==='lend'?'on':''}" onclick="this.classList.add('on');$('#dO').classList.remove('on')">🤝 別人欠我</button></div>
+ setTimeout(loanCalc,30);LBY='';openSheet(`<b>${i>=0?'編輯':'新增'}債主</b><div class="seg" style="margin:8px 0"><button id="dO" class="${d.dir==='owe'?'on':''}" onclick="this.classList.add('on');$('#dL').classList.remove('on')">🧾 我欠人</button><button id="dL" class="${d.dir==='lend'?'on':''}" onclick="this.classList.add('on');$('#dO').classList.remove('on')">🤝 別人欠我</button></div>
  <label class="f"><span>債主（對象）</span><input id="dN" value="${esc(d.name)}" placeholder="例如：國泰信貸、老爸、小明"></label>
- <label class="f"><span>總金額${i>=0?'（借的時候的金額）':''}</span><input id="dT" type="number" inputmode="numeric" value="${d.total}"></label>
+ <label class="f"><span>總金額${i>=0?'（借的時候的金額）':''}</span><input id="dT" type="number" inputmode="numeric" value="${d.total}" oninput="loanCalc()"></label>
  <label class="f"><span>還款方式</span><select id="dK" onchange="$('#dLoan').style.display=this.value==='loan'?'':'none';$('#dPer').style.display=this.value==='loan'?'none':''"><option value="person" ${d.kind!=='loan'?'selected':''}>約好某一天還（可以分幾次還）</option><option value="loan" ${d.kind==='loan'?'selected':''}>分期，每月固定還</option></select></label>
- <div id="dLoan" style="${d.kind==='loan'?'':'display:none'}"><div class="row"><label class="f" style="flex:1"><span>每月幾號還</span><input id="dD" type="number" min="1" max="31" value="${d.day||5}"></label><label class="f" style="flex:2"><span>每期金額</span><input id="dP" type="number" inputmode="numeric" value="${d.per||''}"></label></div>
- <label class="f"><span>從哪個月開始還</span><input id="dF" type="month" value="${esc(d.first||curYM())}"></label></div>
+ <div id="dLoan" style="${d.kind==='loan'?'':'display:none'}"><div class="row"><label class="f" style="flex:1"><span>每月幾號還</span><input id="dD" type="number" min="1" max="31" value="${d.day||5}"></label><label class="f" style="flex:2"><span>年利率 %（選填）</span><input id="dR" type="number" inputmode="decimal" step="0.01" value="${d.rate||''}" oninput="loanCalc()"></label></div>
+ <label class="f"><span>從哪個月開始還</span><input id="dF" type="month" value="${esc(d.first||curYM())}" onchange="loanCalc()"></label>
+ <div class="small mute" style="margin:4px 0">下面三個填一個就好</div>
+ <div class="row"><label class="f" style="flex:1"><span>每期金額</span><input id="dP" type="number" inputmode="numeric" value="${d.by==='per'||(!d.by&&d.per)?d.per:''}" oninput="loanBy('per')"></label><label class="f" style="flex:1"><span>分幾期</span><input id="dNn" type="number" inputmode="numeric" value="${d.by==='n'?d.n:''}" oninput="loanBy('n')"></label></div>
+ <label class="f"><span>在哪個月前還完</span><input id="dE" type="month" value="${d.by==='end'?esc(d.end||''):''}" onchange="loanBy('end')"></label>
+ <div id="dCalc" class="small" style="margin:2px 0 6px;color:var(--acc);font-weight:700"></div></div>
  <label class="row" style="margin:8px 0;gap:8px"><input type="checkbox" id="dIn" ${d.inAsset?'checked':''} style="width:auto"> <span>計入總資產</span></label>
  <label class="f" id="dPer" style="${d.kind==='loan'?'display:none':''}"><span>還款日期（選填）</span><input id="dU" type="date" value="${esc(d.due||'')}"></label>
  <button class="btn" onclick="saveDebt(${i})">儲存</button>${i>=0?`<button class="btn danger" style="margin-top:8px" onclick="ask('刪除這個債主？還款紀錄也會一起刪掉。','刪除',()=>delDebt(${i}),1)">刪除</button>`:''}`)}
-function saveDebt(i){const n=$('#dN').value.trim(),t=+$('#dT').value,k=$('#dK').value;if(!n||!(t>0))return toast('請填債主和金額');const per=+$('#dP').value||0;if(k==='loan'&&!per)return toast('請填每期金額');
- editSet(s=>{s.debts=s.debts||[];const d={id:i>=0?s.debts[i].id:'d'+Date.now().toString(36),name:n.slice(0,20),dir:$('#dL').classList.contains('on')?'lend':'owe',kind:k,total:t,day:Math.max(1,Math.min(31,+$('#dD').value||5)),per,due:$('#dU').value,start:i>=0?(s.debts[i].start||today()):today(),inAsset:$('#dIn').checked,first:$('#dF').value||''};if(i>=0)s.debts[i]=d;else s.debts.push(d)});closeSheet()}
+let LBY='';function loanBy(k){LBY=k;if(k!=='per')$('#dP').value='';if(k!=='n')$('#dNn').value='';if(k!=='end')$('#dE').value='';loanCalc()}
+function loanForm(){const P=+$('#dT').value||0,first=$('#dF').value||curYM();const o={per:+$('#dP').value||0,n:+$('#dNn').value||0,end:$('#dE').value,rate:+$('#dR').value||0};return{P,first,o,r:P>0?loanPlan(P,first,o):null}}
+function loanCalc(){const el=$('#dCalc');if(!el)return;const {o,r}=loanForm();if(!r){el.textContent='';return}if(r.bad){el.style.color='var(--red)';el.textContent='每期金額太少，連利息都不夠還';return}el.style.color='var(--acc)';
+ el.textContent=`共 ${r.n} 期・每期 ${money(r.per)}・${r.end.replace('-','/')} 還完${o.rate?`・含利息共 ${money(r.tot)}`:''}`}
+function saveDebt(i){const n=$('#dN').value.trim(),t=+$('#dT').value,k=$('#dK').value;if(!n||!(t>0))return toast('請填債主和金額');let lp=null;if(k==='loan'){const f=loanForm();lp=f.r;if(!lp)return toast('每期金額、分幾期、還完月份，請填其中一個');if(lp.bad)return toast('每期金額太少，連利息都不夠還')}const per=lp?lp.per:0;
+ editSet(s=>{s.debts=s.debts||[];const d={id:i>=0?s.debts[i].id:'d'+Date.now().toString(36),name:n.slice(0,20),dir:$('#dL').classList.contains('on')?'lend':'owe',kind:k,total:t,day:Math.max(1,Math.min(31,+$('#dD').value||5)),per,due:$('#dU').value,start:i>=0?(s.debts[i].start||today()):today(),inAsset:$('#dIn').checked,first:$('#dF').value||'',rate:lp?(+$('#dR').value||0):0,n:lp?lp.n:0,end:lp?lp.end:'',payTotal:lp&&+$('#dR').value?lp.tot:0,by:lp?(+$('#dP').value?'per':+$('#dNn').value?'n':'end'):''};if(i>=0)s.debts[i]=d;else s.debts.push(d)});closeSheet()}
 function delDebt(i){const id=S().debts[i].id;Object.values(TX).filter(t=>t.type==='debt'&&t.debt===id).forEach(t=>delTx(t.id));editSet(s=>s.debts.splice(i,1))}
 let RP={};function openRepay(i){const d=debts()[i];RP={i,acc:lastAcc()};const A=accounts();
  openSheet(`<b>${d.dir==='owe'?'還款給':'收到'}「${esc(d.name)}」${d.dir==='lend'?'的還款':''}</b><p class="small mute">還剩 ${money(d.left)}</p>
@@ -258,41 +313,45 @@ function home(){const p=plan(),h=history();const st=p.state;
  const remind=p.fx.filter(f=>!f.done&&f.left<=3).sort((a,b)=>a.left-b.left);const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days<=3);
  return`<h1>小金庫<small>${p.ym.replace('-',' 年 ')} 月</small></h1>
  ${todoCard(p)}
- <div class="sum4">
-  <div class="card"><span class="small mute">本月收入</span><b class="pos">${money(p.s.inc)}</b></div>
-  <div class="card"><span class="small mute">本月存入</span><b style="color:var(--gold)">${money(p.s.sav)}</b></div>
-  <div class="card"><span class="small mute">本月支出</span><b class="neg">${money(p.s.out)}</b></div>
-  <div class="card asset"><span class="small mute">總資產</span><b>${money(assets().sum)}</b><span class="small mute">帳戶 ${money(assets().total)}${assets().oweIn?`<br>計入負債 -${money(assets().oweIn).slice(1)}`:''}${assets().lendIn?`<br>計入別人欠我 ${money(assets().lendIn)}`:''}${assets().oweOut||assets().lendOut?`<br><span style="opacity:.75">另有未計入的債 ${money(assets().oweOut+assets().lendOut)}</span>`:''}</span></div>
- </div>
  <div class="card hero ${st==='ok'?'':st}"><div class="mute small">今天還能花</div><div class="big">${p.perDay<0?'$0':money(p.perDay)}</div>
   <div class="mute small" style="margin-top:4px">今天已花 ${money(p.todayOut)}・這個月剩 ${p.left} 天，還能花 ${money(Math.max(0,p.canSpend))}</div>
   <div style="margin-top:12px" class="row small"><span>可自由花的預算 ${money(p.budget)}</span><span class="sp"></span><span>已用 ${Math.round(Math.min(9.99,p.used)*100)}%</span></div>
   <div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,p.used*100)}%"></i></div>
   <div class="small" style="margin-top:10px">${msg}</div></div>
+ <div class="sum4">
+  <div class="card"><span class="small mute">本月收入</span><b class="pos">${money(p.s.inc)}</b></div>
+  <div class="card"><span class="small mute">本月已存</span><b style="color:var(--gold)">${money(p.s.sav)}</b></div>
+  <div class="card"><span class="small mute">本月支出</span><b class="neg">${money(p.s.out)}</b></div>
+  <div class="card asset"><span class="small mute">總資產</span><b>${money(assets().sum)}</b><span class="small mute">帳戶 ${money(assets().total)}${assets().oweIn?`<br>計入欠款 -${money(assets().oweIn).slice(1)}`:''}${assets().lendIn?`<br>計入別人欠我 ${money(assets().lendIn)}`:''}${assets().oweOut||assets().lendOut?`<br><span style="opacity:.75">另有未計入的債 ${money(assets().oweOut+assets().lendOut)}</span>`:''}</span></div>
+ </div>
  <div class="card"><div class="row"><b>🎯 本月要存 ${money(p.g)}</b><span class="sp"></span>${h.streak?`<span class="pill">連續 ${h.streak} 個月達標</span>`:''}</div>
-  <div class="row small mute" style="margin:6px 0"><span>已經存起來 ${money(p.s.sav)}</span><span class="sp"></span><span>${!p.g?'':p.s.sav>=p.g?'🎉 已經達標！':'還差 '+money(p.g-p.s.sav)}</span></div>
+  <div class="row small mute" style="margin:6px 0"><span>本月已存 ${money(p.s.sav)}</span><span class="sp"></span><span>${!p.g?'':p.s.sav>=p.g?'🎉 已經達標！':'還差 '+money(p.g-p.s.sav)}</span></div>
   <div class="bar"><i style="width:${p.g?Math.max(0,Math.min(100,p.s.sav/p.g*100)):0}%"></i></div>
   ${S().goals.map((g,i)=>{const n=goalNeed(g,i,p.ym),d=goalThisMonth(g,i,p.ym);if(!n&&!d)return'';return`<div class="row small" style="margin-top:6px">${esc(g.emoji||'🐷')} ${esc(g.name)}<span class="sp"></span><span class="${d>=n?'pos':'mute'}">${money(d)} / ${money(n)}${d>=n?' ✔':''}</span></div>`}).join('')}
   ${!S().goals.length?'<p class="small mute" style="margin:8px 0 0">到「目標」新增存錢目標，會自動算出每月要存多少。</p>':''}
   <div class="row" style="margin-top:12px"><button class="btn" style="font-size:17px;flex:2" onclick="openSave(bestGoal())">🐷 存錢</button><button class="btn ghost" style="flex:1" onclick="openSave('',1)">💸 提領</button></div>
   ${p.s.net>0&&p.s.sav<p.g&&p.left<=5?`<p class="small" style="margin:8px 0 0">月底快到了，手上還有 ${money(p.s.net)}，要不要存一些？</p>`:''}</div>
  ${catWarn.length?`<div class="card">${catWarn.map(([c,v])=>{const u=p.s.byCat[c]||0;return`<div class="row small" style="padding:3px 0">${icon('out',c)} ${esc(c)} 已花 ${money(u)} / 預算 ${money(v)}<span class="sp"></span><span class="pill ${u>=v?'bad':'warn'}">${u>=v?'超支':'快到了'}</span></div>`}).join('')}</div>`:''}
- <div class="card"><div class="row"><b>📌 每月固定支出</b><span class="sp"></span>${sortBtn('fx',p.fx.length)}<b style="margin-left:8px">${money(p.fixed)}</b><span class="small mute">/月</span></div>
-  ${p.fx.length?`<div class="small mute" style="margin-top:2px">已繳 ${p.fx.filter(f=>f.done).length} / ${p.fx.filter(f=>!f.notYet).length} 項</div>`+p.fx.map(fixedRow).join(''):'<p class="small mute" style="margin:8px 0">房租、電信、卡費……設定好會先從預算扣掉，快到期時提醒你。</p>'}
-  <button class="btn ghost" style="margin-top:8px" onclick="editFixed(-1)">＋ 新增固定支出</button></div>
- ${accSection()}${debtSection()}`}
+ <div class="card">${foldHead('fx','📌 每月固定支出',p.fx.length?`<b>${money(p.fixed)}</b>/月・已繳 ${p.fx.filter(f=>f.done).length}/${p.fx.filter(f=>!f.notYet).length}`:'')}
+  ${!OPEN.fx?'':`${p.fx.length?`<div class="row" style="justify-content:flex-end;gap:6px"><button class="btn sm ghost" onclick="icsFixed()">📅 加到行事曆</button>${sortBtn('fx',p.fx.length)}</div>`+p.fx.map(fixedRow).join(''):'<p class="small mute" style="margin:8px 0">房租、電信、卡費……設定好會先從預算扣掉，快到期時提醒你。</p>'}
+  <button class="btn ghost" style="margin-top:8px" onclick="editFixed(-1)">＋ 新增固定支出</button>`}</div>
+ ${accSection()}${debtSection()}
+ <div class="card">${foldHead('recent','🕘 最近記帳',recent.length?`今天 ${Object.values(TX).filter(t=>t.date===today()).length} 筆`:'')}${OPEN.recent?(recent.length?recent.map(txRow).join('')+`<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="TAB='list';render();scrollTo(0,0)">看全部明細</button>`:'<p class="small mute">還沒有記帳，按下面的「＋」記第一筆。</p>'):''}</div>`}
 // 待辦：欠費、等帳單、快到期的固定支出、快到期的債，全部集中在這一張
+// 超過 60 天沒備份（或從第一筆記帳起 60 天都沒備份過）就提醒
+function needBackup(){const T=Object.values(TX);if(!T.length)return false;const from=S().lastBackup||T.reduce((a,t)=>t.date<a?t.date:a,today());return (new Date(today())-new Date(from))/864e5>=60}
 function todoCard(p){const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days<=3);const due=p.fx.filter(f=>!f.notYet&&!f.done&&!f.waiting&&f.left<=3).sort((a,b)=>a.left-b.left);const wait=p.fx.filter(f=>f.waiting);
  const row=(l,tag,amt,btn)=>`<div class="row" style="margin-top:8px"><span>${l}</span>${tag}<span class="sp"></span><span class="small">${amt}</span>${btn}</div>`;
  const rows=[...p.arr.map(x=>row(esc(x.f.name),`<span class="pill bad">${+x.ym.slice(5)} 月欠費</span>`,money(x.owe),`<button class="btn sm" onclick="payFixed('${x.f.id}','${x.ym}')">補繳</button>`)),
   ...wait.map(f=>row('📬 '+esc(f.name),`<span class="pill warn">${f.late?`帳單晚了 ${f.late} 天`:'帳單到了'}</span>`,'',`<button class="btn sm" onclick="billSheet('${f.id}')">填金額</button>`)),
   ...due.map(f=>row(esc(f.name),dueTag(f),f.part?'還欠 '+money(f.owe):f.noEst?'金額待填':money(f.est??f.amt),`<button class="btn sm" onclick="payFixed('${f.id}')">${f.part?'補繳':'繳納'}</button>`)),
-  ...dRem.map(d=>row((d.dir==='owe'?'🧾 還 ':'🤝 收 ')+esc(d.name),dTag(d),money(d.per),`<button class="btn sm" onclick="openRepay(${d.i})">${d.dir==='owe'?'還款':'收款'}</button>`))];
+  ...dRem.map(d=>row((d.dir==='owe'?'🧾 還 ':'🤝 收 ')+esc(d.name),dTag(d),money(d.per),`<button class="btn sm" onclick="openRepay(${d.i})">${d.dir==='owe'?'還款':'收款'}</button>`)),
+  ...(needBackup()?[row('💾 該備份了',`<span class="pill warn">${S().lastBackup?'超過 60 天':'還沒備份過'}</span>`,'',`<button class="btn sm" onclick="exportData()">匯出</button>`)]:[])];
  if(!rows.length)return'';const late=p.arr.length||due.some(f=>f.left<0)||dRem.some(d=>d.days<0);
  return`<div class="card remind ${late?'late':''}"><b>📋 待辦</b>${rows.join('')}</div>`}
 const bestGoal=()=>{const ym=curYM();let best='',gap=0;S().goals.forEach((g,i)=>{const r=goalNeed(g,i,ym)-goalThisMonth(g,i,ym);if(r>gap){gap=r;best=gid(g,i)}});return best};
-const goalName=id=>{const i=S().goals.findIndex((g,k)=>gid(g,k)===id);return i>=0?'存進「'+S().goals[i].name+'」':'存起來'};
-function txRow(t){return`<div class="tx" onclick="${t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':icon(t.type,t.cat)}</div><div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從').replace('存起來','存款'))+(t.goal?' 提領':''):esc(goalName(t.goal))):esc(t.cat)+accTag(t)}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.amt)}</div></div>`}
+const goalName=id=>{const i=S().goals.findIndex((g,k)=>gid(g,k)===id);return i>=0?'存進「'+S().goals[i].name+'」':'存款'};
+function txRow(t){return`<div class="tx" onclick="${t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':icon(t.type,t.cat)}</div><div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):esc(t.cat)+accTag(t)}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.amt)}</div></div>`}
 const accTag=t=>(t.type==='in'||t.type==='out')&&accounts().length>1?'・'+esc(accById(t.acc||firstOf('daily'))?.name||''):'';
 function monthPicker(){const m=VIEWM||curYM();const all=[...new Set([curYM(),...Object.values(TX).map(t=>ymOf(t.date))])].sort().reverse();
  return`<div class="months">${all.map(x=>`<button class="${x===m?'on':''}" onclick="VIEWM='${x}';render()">${x.slice(0,4)}/${+x.slice(5)}</button>`).join('')}</div>`}
@@ -320,10 +379,13 @@ function goal(){const h=history(),G=S().goals;
  <h2>存錢目標</h2>${G.map((g0,i)=>{const g={...g0,saved:goalSaved(g0,i)};return`<div class="card"><div class="row"><span style="font-size:22px">${esc(g.emoji||'🐷')}</span><b>${esc(g.name)}</b><span class="sp"></span><span class="small mute">${money(g.saved)} / ${money(g.target)}</span></div>
   <div class="bar" style="margin:8px 0"><i style="width:${Math.min(100,g.saved/g.target*100)}%"></i></div>
   <div class="row small mute"><span>${g.saved>=g.target?'🎉 達成了！':`還差 ${money(g.target-g.saved)}${g.monthly||g.due?`・${g.monthly?`每月存 ${money(g.monthly)}`:`${g.due.replace('-','/')} 前`}・本月 ${money(goalThisMonth(g0,i,curYM()))} / ${money(goalNeed(g0,i,curYM()))}`:''}`}</span></div><div class="row" style="margin-top:8px;justify-content:flex-end">
-  <button class="btn sm" onclick="openSave('${gid(g0,i)}')">存入</button><button class="btn sm ghost" onclick="openSave('${gid(g0,i)}',1)">提領</button><button class="btn sm ghost" onclick="editGoal(${i})">⋯</button></div></div>`}).join('')}
+  <button class="btn sm" onclick="openSave('${gid(g0,i)}')">存錢</button><button class="btn sm ghost" onclick="openSave('${gid(g0,i)}',1)">提領</button><button class="btn sm ghost" onclick="editGoal(${i})">⋯</button></div></div>`}).join('')}
  <button class="btn ghost" onclick="editGoal(-1)">＋ 新增存錢目標</button>
+ <h2>分類</h2><div class="card"><div class="seg" style="margin-bottom:8px">${[['out','支出'],['in','收入']].map(([k,n])=>`<button class="${CATT===k?'on':''}" onclick="CATT='${k}';render()">${n}</button>`).join('')}</div>
+  <div class="months" style="flex-wrap:wrap">${cats(CATT).map(([c,e],k)=>`<button onclick="delCat('${CATT}',${k})">${e} ${esc(c)} <span class="mute">✕</span></button>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><input id="ncE" maxlength="2" placeholder="🐶" style="width:64px;flex:none;text-align:center"><input id="ncN" maxlength="6" placeholder="新分類名稱，例如：寵物"><button class="btn sm" style="height:46px" onclick="addCat()">新增</button></div></div>
  <h2>分類預算（選填）</h2><div class="card">
-  ${CAT.out.map(([c,e])=>`<div class="row" style="margin:6px 0"><span style="width:84px">${e} ${c}</span><input type="number" inputmode="numeric" data-cb="${c}" value="${S().catBudget[c]||''}" placeholder="不設定"></div>`).join('')}
+  ${cats('out').map(([c,e])=>`<div class="row" style="margin:6px 0"><span style="width:84px">${e} ${c}</span><input type="number" inputmode="numeric" data-cb="${c}" value="${S().catBudget[c]||''}" placeholder="不設定"></div>`).join('')}
   <button class="btn" style="margin-top:6px" onclick="saveCatB()">儲存分類預算</button></div>
  <h2>備份</h2><div class="card"><p class="small mute" style="margin:0 0 8px">換手機前先匯出，到新手機再匯入。</p>
   <div class="row"><button class="btn" onclick="exportData()">⬇ 匯出備份</button><button class="btn ghost" onclick="$('#impF').click()">⬆ 匯入備份</button></div><input type="file" id="impF" accept=".json,application/json" hidden onchange="importData(this.files[0])">
@@ -339,20 +401,34 @@ const openSheet=h=>{sbox.innerHTML=h;sheet.hidden=false};const closeSheet=()=>{s
 sheet.onclick=e=>{if(e.target===sheet)closeSheet()};
 let F=null;
 function accChips(k,kind,label){const A=accounts().filter(a=>!kind||a.kind===kind);const list=A.length?A:accounts();if(!list.some(a=>a.id===F[k]))F[k]=list[0].id;if(accounts().length<2)return'';return`<div class="small mute" style="margin:8px 0 4px">${label}</div><div class="months" style="flex-wrap:wrap">${list.map(a=>`<button class="${F[k]===a.id?'on':''}" onclick="F['${k}']='${a.id}';F.note=$('#fNote').value;drawTx()">${esc(a.emoji+' '+a.name)}</button>`).join('')}</div>`}
-function openTx(id){const t=id?TX[id]:null;F=t?{...t,amtS:String(t.amt),acc:t.acc||firstOf('daily'),from:t.from||firstOf('daily'),to:t.to||firstOf('save')}:{id:null,type:'out',amtS:'',acc:lastAcc(),from:lastAcc(),to:firstOf('save'),cat:'餐飲',note:'',date:today()};drawTx()}
-function drawTx(){const sv=F.type==='save';const c=sv?[]:CAT[F.type];if(!sv&&!c.some(x=>x[0]===F.cat))F.cat=c[0][0];if(sv)F.cat='存錢';
+function openTx(id){const t=id?TX[id]:null;F=t?{...t,amtS:String(t.amt),acc:t.acc||firstOf('daily'),from:t.from||firstOf('daily'),to:t.to||firstOf('save')}:{id:null,type:'out',amtS:'',acc:lastAcc(),from:lastAcc(),to:firstOf('save'),cat:lastCat('out'),note:'',date:today()};drawTx()}
+const lastCat=type=>{try{const c=localStorage.getItem('xjk-cat-'+type);if(cats(type).some(x=>x[0]===c))return c}catch(e){}return cats(type)[0][0]};
+// 常用項目：自己存的（⭐）＋最近 90 天記過 3 次以上的同一筆
+function quickItems(type){const pin=(S().quick||[]).filter(q=>q.type===type).map(q=>({...q,pin:1}));const since=new Date(Date.now()-90*864e5).toISOString().slice(0,10),cnt={};
+ for(const t of Object.values(TX))if(t.type===type&&!t.fixed&&t.date>=since){const k=t.cat+'|'+(t.note||'')+'|'+t.amt;cnt[k]=(cnt[k]||0)+1}
+ const auto=Object.entries(cnt).filter(([k,n])=>n>=3).sort((a,b)=>b[1]-a[1]).map(([k])=>{const [cat,note,amt]=k.split('|');return{type,cat,note,amt:+amt}}).filter(a=>!pin.some(p=>p.cat===a.cat&&p.note===a.note&&p.amt===a.amt));
+ return[...pin,...auto].slice(0,8)}
+let QEDIT=false;
+function quickRow(){if(F.id||F.type==='save')return'';const Q=quickItems(F.type);if(!Q.length)return'';
+ return`<div class="row" style="margin:10px 0 2px"><span class="small mute">常用</span><span class="sp"></span>${Q.some(q=>q.pin)?`<button class="small mute" onclick="QEDIT=!QEDIT;drawTx()">${QEDIT?'完成':'編輯'}</button>`:''}</div><div class="months" style="flex-wrap:wrap">${Q.map((q,k)=>`<button onclick="${QEDIT&&q.pin?`unpinQ(${k})`:`quickAdd(${k})`}">${q.pin?'⭐':''}${icon(q.type,q.cat)} ${esc(q.note||q.cat)} ${money(q.amt)}${QEDIT&&q.pin?' ✕':''}</button>`).join('')}</div>`}
+function quickAdd(k){const q=quickItems(F.type)[k];if(!q)return;const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:q.type,amt:q.amt,cat:q.cat,note:q.note||'',date:today(),acc:F.acc||lastAcc()};closeSheet();putTx(t);toast(`已記 ${q.note||q.cat} ${money(q.amt)}`,()=>delTx(t.id))}
+function pinQ(){const amt=+F.amtS;if(!amt)return toast('先輸入金額');const q={type:F.type,cat:F.cat,note:($('#fNote')?.value||'').trim().slice(0,20),amt};editSet(s=>{s.quick=(s.quick||[]).filter(x=>!(x.type===q.type&&x.cat===q.cat&&x.note===q.note&&x.amt===q.amt));s.quick.push(q);s.quick=s.quick.slice(-12)});toast('⭐ 已存成常用');setTimeout(drawTx,50)}
+function unpinQ(k){const q=quickItems(F.type)[k];editSet(s=>{s.quick=(s.quick||[]).filter(x=>!(x.type===q.type&&x.cat===q.cat&&x.note===q.note&&x.amt===q.amt))});setTimeout(drawTx,50)}
+function drawTx(){const sv=F.type==='save';const c=sv?[]:cats(F.type);if(!sv&&!c.some(x=>x[0]===F.cat))F.cat=lastCat(F.type);if(sv)F.cat='存錢';
  openSheet(`${sv?`<b style="font-size:17px">🐷 ${F.w?'提領':'存錢'}</b>`:`<div class="seg">${[['out','支出'],['in','收入']].map(([k,n])=>`<button class="${F.type===k?'on':''}" onclick="F.type='${k}';drawTx()">${n}</button>`).join('')}</div>`}
+ ${quickRow()}
  <div class="amtbox ${F.type==='in'?'pos':''}" style="${F.type==='save'?(F.w?'color:var(--red)':'color:var(--gold)'):''}">$${esc(F.amtS?(+F.amtS).toLocaleString('zh-TW'):'0')}</div>
- ${sv?`<div class="seg" style="margin-top:8px"><button class="${F.w?'':'on'}" onclick="F.w=0;drawTx()">存入</button><button class="${F.w?'on':''}" onclick="F.w=1;drawTx()">💸 提領</button></div><div class="small mute" style="margin:8px 0 4px">${F.w?'從哪裡提領？':'存到哪裡？'}</div><div class="months" style="flex-wrap:wrap">${[['','🐷 只是存起來'],...S().goals.map((g,i)=>[gid(g,i),(g.emoji||'🐷')+' '+g.name])].map(([id,n])=>`<button class="${(F.goal||'')===id?'on':''}" onclick="F.goal='${esc(id)}';drawTx()">${esc(n)}</button>`).join('')}</div>${F.w?`<p class="small mute" style="margin:6px 0">可提領 ${money(!F.goal?balances()[F.to]??0:goalSaved(S().goals.find((g,i)=>gid(g,i)===F.goal)||{saved:0},S().goals.findIndex((g,i)=>gid(g,i)===F.goal)))}</p>`:''}`:`<div class="cats">${c.map(([n,e])=>`<button class="${F.cat===n?'on':''}" onclick="F.cat='${n}';drawTx()"><span>${e}</span>${n}</button>`).join('')}</div>`}
+ ${sv?`<div class="seg" style="margin-top:8px"><button class="${F.w?'':'on'}" onclick="F.w=0;drawTx()">🐷 存錢</button><button class="${F.w?'on':''}" onclick="F.w=1;drawTx()">💸 提領</button></div><div class="small mute" style="margin:8px 0 4px">${F.w?'從哪裡提領？':'存到哪裡？'}</div><div class="months" style="flex-wrap:wrap">${[['','🐷 不指定目標'],...S().goals.map((g,i)=>[gid(g,i),(g.emoji||'🐷')+' '+g.name])].map(([id,n])=>`<button class="${(F.goal||'')===id?'on':''}" onclick="F.goal='${esc(id)}';drawTx()">${esc(n)}</button>`).join('')}</div>${F.w?`<p class="small mute" style="margin:6px 0">可提領 ${money(!F.goal?balances()[F.to]??0:goalSaved(S().goals.find((g,i)=>gid(g,i)===F.goal)||{saved:0},S().goals.findIndex((g,i)=>gid(g,i)===F.goal)))}</p>`:''}`:`<div class="cats">${c.map(([n,e])=>`<button class="${F.cat===n?'on':''}" onclick="F.cat='${n}';drawTx()"><span>${e}</span>${n}</button>`).join('')}</div>`}
  ${sv?accChips('from','daily',F.w?'提領到哪個帳戶':'從哪個帳戶')+accChips('to','save',F.w?'從哪個儲蓄帳戶':'存進哪個儲蓄帳戶'):accChips('acc','',F.type==='in'?'收進哪個帳戶':'從哪個帳戶付')}
  <div class="row"><input id="fNote" placeholder="${sv?(F.w?'備註（例如：手機壞了要換）':'備註（例如：今天沒買飲料）'):'備註（例如：午餐、捷運）'}" value="${esc(F.note)}" oninput="F.note=this.value" style="flex:2"><input id="fDate" type="date" value="${F.date}" onchange="F.date=this.value" style="flex:1.2"></div>
  <div class="pad">${['7','8','9','⌫','4','5','6','','1','2','3','','00','0','清除',''].map((k,i)=>i===7?'<button class="ok" onclick="commitTx()">完成</button>':i===11||i===15?'':`<button class="${k==='⌫'||k==='清除'?'del':''}" onclick="key('${k}')">${k}</button>`).join('')}</div>
+ ${!F.id&&!sv?`<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="pinQ()">☆ 把這筆存成常用</button>`:''}
  ${F.id?`<button class="btn danger" style="margin-top:10px" onclick="const id=F.id;ask('刪除這筆？','刪除',()=>delTx(id),1)">刪除這筆</button>`:''}`)}
 function key(k){if(k==='⌫')F.amtS=F.amtS.slice(0,-1);else if(k==='清除')F.amtS='';else if(F.amtS.length<9)F.amtS=(F.amtS+k).replace(/^0+/,'');
  const a=$('.amtbox');if(a)a.textContent='$'+(F.amtS?(+F.amtS).toLocaleString('zh-TW'):'0')}
 function commitTx(){const amt=+F.amtS;if(!amt)return toast('請輸入金額');const id=F.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));
- const t={id,type:F.type,amt,cat:F.cat,note:F.note.trim().slice(0,40),date:F.date||today()};if(F.type==='save'){t.from=F.from;t.to=F.to}else{t.acc=F.acc;rememberAcc(F.acc)}if(F.type==='save'&&F.goal)t.goal=F.goal;if(F.type==='save'&&F.w){t.w=1;const gi=S().goals.findIndex((g,i)=>gid(g,i)===F.goal);const have=(F.goal?goalSaved(S().goals[gi]||{saved:0},gi):Infinity)+(F.id&&TX[F.id]?.w?TX[F.id].amt:0);const ab=balances()[F.to]+(F.id&&TX[F.id]?.w?TX[F.id].amt:0);const lim=Math.min(have,ab);if(amt>lim)return toast(`可提領的只有 ${money(Math.max(0,lim))}`)}if(F.id&&TX[F.id]?.fixed)t.fixed=TX[F.id].fixed;
- closeSheet();putTx(t);if(F.id)return toast('已修改');if(F.type!=='save')return toast(F.type==='out'?`記下支出 ${money(amt)}`:`記下收入 ${money(amt)}`);
+ const t={id,type:F.type,amt,cat:F.cat,note:F.note.trim().slice(0,40),date:F.date||today()};if(F.type==='save'){t.from=F.from;t.to=F.to}else{t.acc=F.acc;rememberAcc(F.acc);try{localStorage.setItem('xjk-cat-'+F.type,F.cat)}catch(e){}}if(F.type==='save'&&F.goal)t.goal=F.goal;if(F.type==='save'&&F.w){t.w=1;const gi=S().goals.findIndex((g,i)=>gid(g,i)===F.goal);const have=(F.goal?goalSaved(S().goals[gi]||{saved:0},gi):Infinity)+(F.id&&TX[F.id]?.w?TX[F.id].amt:0);const ab=balances()[F.to]+(F.id&&TX[F.id]?.w?TX[F.id].amt:0);const lim=Math.min(have,ab);if(amt>lim)return toast(`可提領的只有 ${money(Math.max(0,lim))}`)}if(F.id&&TX[F.id]?.fixed)t.fixed=TX[F.id].fixed;
+ closeSheet();putTx(t);if(F.id)return toast('已修改');if(F.type!=='save')return toast(F.type==='out'?`記下支出 ${money(amt)}`:`記下收入 ${money(amt)}`,()=>delTx(id));
  const p=plan();if(t.w)return toast(`💸 提領 ${money(amt)}・本月存款剩 ${money(p.s.sav)}${p.s.sav<p.g?'，還差目標 '+money(p.g-p.s.sav):''}`);toast(p.s.sav>=p.g&&p.s.sav-amt<p.g?'🎉 本月存款目標達成！':`🐷 存了 ${money(amt)}！本月已存 ${money(p.s.sav)}`)}
 function openSave(goal,w){F={id:null,type:'save',amtS:'',cat:'存錢',note:'',date:today(),goal:goal||'',w:w?1:0,from:lastAcc(),to:firstOf('save')};drawTx()}
 
@@ -368,9 +444,9 @@ function editFixed(i){const f=i>=0?S().fixed[i]:{name:'',amt:'',day:5,cat:'帳�
  openSheet(`<b>${i>=0?'編輯':'新增'}每月固定支出</b><label class="f"><span>名稱</span><input id="xN" value="${esc(f.name)}" placeholder="例如：房租、電信、信用卡費"></label>
  <label class="row" style="margin:6px 0;gap:8px"><input type="checkbox" id="xV" ${f.var?'checked':''} style="width:auto" onchange="$('#xAL').textContent=this.checked?'參考金額（選填，帳單金額還沒填時先用這個）':'每月金額';$('#xBL').style.display=this.checked?'':'none'"> <span>金額每月不固定（電費、卡費…）</span></label>
  <div class="row"><label class="f" style="flex:2"><span id="xAL">${f.var?'參考金額（選填，帳單金額還沒填時先用這個）':'每月金額'}</span><input id="xA" type="number" inputmode="numeric" value="${f.amt||''}"></label><label class="f" style="flex:1"><span>每月幾號繳</span><input id="xD" type="number" min="1" max="31" value="${f.day}"></label></div>
- <label class="f"><span>從哪個月開始</span><input id="xS" type="month" value="${esc(f.since||curYM())}"></label>
+ <label class="f"><span>從哪個月開始</span><input id="xS" type="month" value="${esc(f.since||(i>=0?curYM():startYM(f.day||5)))}"></label>
  <label class="f" id="xBL" style="${f.var?'':'display:none'}"><span>帳單到達日（選填）：到了這天會主動問你本月帳單金額</span><input id="xB" type="number" min="1" max="31" value="${f.bill||''}" placeholder="例如 1"></label>
- <label class="f"><span>分類</span><select id="xC">${CAT.out.map(([c,e])=>`<option ${c===f.cat?'selected':''}>${c}</option>`).join('')}</select></label>
+ <label class="f"><span>分類</span><select id="xC">${cats('out').map(([c,e])=>`<option ${c===f.cat?'selected':''}>${c}</option>`).join('')}</select></label>
  <button class="btn" onclick="saveFixed(${i})">儲存</button>${i>=0?`<button class="btn danger" style="margin-top:8px" onclick="ask('刪除這個固定支出？已經繳過的帳不會刪掉。','刪除',()=>editSet(s=>s.fixed.splice(${i},1)),1)">刪除</button>`:''}`)}
 function saveFixed(i){const n=$('#xN').value.trim(),v=$('#xV').checked,a=+$('#xA').value||0,d=Math.max(1,Math.min(31,+$('#xD').value||1));if(!n||(!v&&!a))return toast(v?'請填名稱':'請填名稱和金額');const bd=v&&+$('#xB').value?Math.max(1,Math.min(31,+$('#xB').value)):0;if(bd&&bd>d)return toast('帳單到達日要在繳費日之前');
  editSet(s=>{const f={id:i>=0?s.fixed[i].id:Date.now().toString(36),name:n.slice(0,20),amt:a,day:d,cat:$('#xC').value,var:v,bill:bd||null,since:$('#xS').value||curYM()};if(i>=0)s.fixed[i]=f;else s.fixed.push(f)});closeSheet()}
@@ -386,6 +462,14 @@ function confirmPay(id,ym){const f=S().fixed.find(x=>x.id===id),v=+$('#pA').valu
  closeSheet();putTx({id:`fx_${id}_${ym}_${Date.now().toString(36)}`,type:'out',amt:v,cat:f.cat,note:f.name+(ym!==curYM()?`（${+ym.slice(5)}月欠費）`:''),date:today(),fixed:id,fm:ym,acc:lastAcc()});
  setTimeout(()=>{const amt=billAmt(f,ym),left=amt!=null?amt-payOf(id,ym):0;toast(left>0?`已繳 ${money(v)}，還欠 ${money(left)}`:`✔ ${f.name} 繳清了`)},50)}
 function unpay(id){const f=fxById(id);if(!f)return;ask(`取消「${esc(f.name)}」本月的繳納紀錄？這個月繳的錢會一起刪掉。`,'取消繳納',()=>Object.values(TX).filter(t=>t.fixed===id&&(t.fm||ymOf(t.date))===curYM()).forEach(t=>delTx(t.id)),1)}
+// 加到行事曆：產生 .ics，到期前一天早上 9 點提醒
+function icsEv(o){const d=o.date.replace(/-/g,'');return['BEGIN:VEVENT','UID:'+o.uid+'@xiaojinku','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z','DTSTART;VALUE=DATE:'+d,'SUMMARY:'+o.title.replace(/([,;\\])/g,'\\$1'),...(o.rrule?['RRULE:'+o.rrule]:[]),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+o.title.replace(/([,;\\])/g,'\\$1'),'TRIGGER:-PT15H','END:VALARM','END:VEVENT'].join('\r\n')}
+function icsSave(name,evs){if(!evs.length)return toast('沒有可以加的項目');const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//xiaojinku//TW','CALSCALE:GREGORIAN',...evs,'END:VCALENDAR'].join('\r\n');
+ const iOS=/iPad|iPhone|iPod/.test(navigator.userAgent);if(iOS){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download=name+'.ics';document.body.appendChild(a);a.click();a.remove();toast('已下載行事曆檔，打開就能加入')}
+const firstDate=(ym,day)=>`${ym}-${pad2(Math.min(day,daysIn(ym)))}`;
+function icsFixed(){const cur=curYM();icsSave('小金庫-固定支出',S().fixed.map(f=>{const ym=f.since&&f.since>cur?f.since:cur;return icsEv({uid:'fx-'+f.id,date:firstDate(ym,f.day),title:`繳 ${f.name}${f.var?'':' '+money(f.amt)}`,rrule:`FREQ=MONTHLY;BYMONTHDAY=${f.day>28?-1:f.day}`})}))}
+function icsDebts(){icsSave('小金庫-債主',debts().filter(d=>d.left>0&&d.next).map(d=>icsEv({uid:'debt-'+d.id,date:d.next,title:`${d.dir==='owe'?'還':'收'} ${d.name} ${money(d.per)}`,rrule:d.kind==='loan'&&d.day?`FREQ=MONTHLY;BYMONTHDAY=${d.day>28?-1:d.day};COUNT=${Math.max(1,d.periods||1)}`:''})))}
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
