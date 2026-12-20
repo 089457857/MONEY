@@ -17,6 +17,7 @@
 :root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1f2a24;--mute:#7b8580;--line:#e4ddd0;--acc:#1f7a55;--acc2:#e7f2ec;--red:#c4453a;--red2:#f8e4e1;--gold:#c58b1c;--gold2:#f8eed8;--r:18px}
 @media(prefers-color-scheme:dark){:root{--bg:#141a17;--card:#1d2521;--ink:#eef2ef;--mute:#93a099;--line:#2c3631;--acc:#4cc08b;--acc2:#1f3a2d;--red:#ef7a6e;--red2:#3d2321;--gold:#e5b04d;--gold2:#3a3020}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC",system-ui,sans-serif}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 input[type=month],input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-height:46px;text-align:left}
@@ -110,8 +111,16 @@ const poolSaved=()=>(S().start?.saved||0)+Object.values(TX).reduce((a,t)=>a+(!t.
 const S=()=>SET||DEF;
 // 每月要存多少：由每個存錢目標反推（期限內平均分攤，或自己設定每月固定存）
 const mDiff=(a,b)=>{const [y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)};
-function goalNeed(g,i,ym){const id=gid(g,i),before=g.saved+Object.values(TX).reduce((a,t)=>a+((t.goal||'')===id&&t.date<ym+'-01'?sv(t):0),0);const rem=g.target-before;if(rem<=0)return 0;
- if(g.monthly)return Math.min(g.monthly,rem);if(g.due){const m=Math.max(1,mDiff(ym,g.due)+1);return Math.ceil(rem/m/10)*10}return 0}
+// 每月要存：還沒開始、暫停的月份是 0；c＝上月少存、選擇「這個月補回來」的金額
+function goalNeed(g,i,ym){if(g.start&&ym<g.start)return 0;if(g.pause?.[ym])return 0;const id=gid(g,i),before=g.saved+Object.values(TX).reduce((a,t)=>a+((t.goal||'')===id&&t.date<ym+'-01'?sv(t):0),0);const rem=g.target-before;if(rem<=0)return 0;
+ const c=Math.min(rem,g.catch?.[ym]||0);if(g.monthly)return Math.min(rem,g.monthly+c);if(g.due){const m=Math.max(1,mDiff(ym,g.due)+1);return Math.min(rem,Math.ceil((rem-c)/m/10)*10+c)}return 0}
+// 跟上個月比，每月要存的金額變了多少、為什麼
+function goalChange(g,i,ym){const pm=addM(ym,-1);if(g.start&&pm<g.start||g.pause?.[pm]||g.pause?.[ym])return null;const n0=goalNeed(g,i,pm),n1=goalNeed(g,i,ym);if(!n0||!n1)return null;const d=goalThisMonth(g,i,pm)-n0,diff=n1-n0-(g.catch?.[ym]||0);if(Math.abs(d)<10||Math.abs(diff)<10)return null;return{d,diff}}
+// 這個月的存錢日提醒
+function goalDue(ym){const td=+today().slice(8);return S().goals.map((g,i)=>{if(!g.sday)return null;const n=goalNeed(g,i,ym),done=goalThisMonth(g,i,ym);if(!n||done>=n)return null;const day=Math.min(g.sday,daysIn(ym));return{g,i,rest:n-done,left:day-td}}).filter(x=>x&&x.left<=3)}
+// 上個月少存的目標（月初成績單裡讓你選怎麼處理）
+function goalShort(pm){return S().goals.map((g,i)=>{if(g.handled?.[pm])return null;const n=goalNeed(g,i,pm),d=goalThisMonth(g,i,pm);return n>0&&d<n?{g,i,short:n-d,n}:null}).filter(Boolean)}
+function pauseGoal(i){const ym=curYM(),g=S().goals[i];const on=!g.pause?.[ym];editSet(s=>{const x=s.goals[i];x.pause={...(x.pause||{})};if(on){x.pause[ym]=1;if(x.due)x.due=addM(x.due,1)}else{delete x.pause[ym];if(x.due)x.due=addM(x.due,-1)}});toast(on?`⏸ 這個月先暫停${g.due?'，期限延後一個月':''}`:'已恢復')}
 const monthTarget=ym=>S().goals.reduce((a,g,i)=>a+goalNeed(g,i,ym),0);
 const goalOf=ym=>ym>=curYM()?monthTarget(ym):(S().goalHist?.[ym]??0); // 過去的月份用當時記下的數字，沒有紀錄就不算
 const goalThisMonth=(g,i,ym)=>{const id=gid(g,i);return monthTx(ym).reduce((a,t)=>a+((t.goal||'')===id?sv(t):0),0)};
@@ -134,7 +143,7 @@ async function boot(){render();if(!window.claude?.use)return goLocal();
 function goLocal(msg){if(local)return;local=true;try{const o=JSON.parse(localStorage.getItem(LK)||'{}');TX=o.TX||{};SET=o.SET||null}catch(e){}setReady=txReady=true;if(msg)toast(msg);render();setTimeout(afterReady,60)}
 // 帳單到達日到了、還沒填金額 → 打開 APP 時主動問；按「帳單還沒到」就明天再問
 // 打開時依序：第一次的設定 → 月初成績單 → 帳單到了嗎
-function afterReady(){if(!sheet.hidden)return;if(needOnboard())return startOnboard();if(needReport())return showReport();autoFixed()}
+function afterReady(){if(S().goals?.length&&S().goalHist?.[curYM()]==null&&SET)editSet(()=>{});if(!sheet.hidden)return;if(needOnboard())return startOnboard();if(needReport())return showReport();autoFixed()}
 // ---------- 新用戶 3 步驟設定
 const startYM=day=>day<+today().slice(8)?addM(curYM(),1):curYM(); // 這個月的繳費日已經過了，就從下個月開始
 const needOnboard=()=>!SET&&!Object.keys(TX).length;
@@ -152,16 +161,19 @@ function obNext(){obSync();if(OB.step===1&&!(+OB.income>0))return toast('請填�
  editSet(s=>{s.income=+OB.income;s.accounts=accs;s.fixed=fx;s.onboarded=1;s.reportSeen=curYM()});closeSheet();toast('設定完成！按下面的「＋」開始記帳')}
 function obSkip(){editSet(s=>{s.onboarded=1;s.reportSeen=curYM()});closeSheet()}
 // ---------- 月初成績單（每個月第一次打開，看上個月）
-const needReport=()=>{const pm=addM(curYM(),-1);return S().reportSeen!==curYM()&&monthTx(pm).length>0};
-function showReport(){const pm=addM(curYM(),-1),s=sums(pm),s2=sums(addM(pm,-1)),g=goalOf(pm),top=Object.entries(s.byCat).sort((a,b)=>b[1]-a[1]).slice(0,3);
+const needReport=()=>{const pm=addM(curYM(),-1);return S().reportSeen!==curYM()&&(monthTx(pm).length>0||goalShort(pm).length>0)};
+let SHORT={};function shortPick(k,v){SHORT[k]=v;document.querySelectorAll(`[data-sh="${k}"] button`).forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+function showReport(){SHORT={};const sh=goalShort(addM(curYM(),-1));const pm=addM(curYM(),-1),s=sums(pm),s2=sums(addM(pm,-1)),g=goalOf(pm),top=Object.entries(s.byCat).sort((a,b)=>b[1]-a[1]).slice(0,3);
  const diff=s2.out?Math.round((s.out-s2.out)/s2.out*100):null;
  openSheet(`<b style="font-size:18px">📊 ${+pm.slice(5)} 月成績單</b>
  <div class="grid3" style="margin:12px 0"><div><span class="small mute">收入</span><b class="pos">${money(s.inc)}</b></div><div><span class="small mute">支出</span><b class="neg">${money(s.out)}</b></div><div><span class="small mute">已存</span><b style="color:var(--gold)">${money(s.sav)}</b></div></div>
  ${g?`<p style="font-size:16px;margin:8px 0">${s.sav>=g?`🎉 存款目標 ${money(g)} 達成！`:`存款目標 ${money(g)}，還差 ${money(g-s.sav)}`}</p>`:''}
  ${diff!=null?`<p class="small">支出比前一個月${diff>0?`<b class="neg">多 ${diff}%</b>`:diff<0?`<b class="pos">少 ${-diff}%</b>`:'一樣'}</p>`:''}
+ ${sh.map((x,k)=>{SHORT[k]='spread';const per=x.g.due?Math.max(1,mDiff(curYM(),x.g.due)+1):0;return`<div class="card" style="background:var(--bg);margin:10px 0 0;padding:12px"><b>${esc(x.g.emoji||'🐷')} ${esc(x.g.name)} 少存了 ${money(x.short)}</b><div class="small mute" style="margin:4px 0 8px">要怎麼處理？</div>
+  <div class="months" style="flex-wrap:wrap" data-sh="${k}"><button class="on" data-v="spread" onclick="shortPick(${k},'spread')">攤到之後${per?`（每月多約 ${money(Math.ceil(x.short/per/10)*10)}）`:''}</button><button data-v="catch" onclick="shortPick(${k},'catch')">這個月補回來</button>${x.g.due?`<button data-v="extend" onclick="shortPick(${k},'extend')">期限往後延 ${Math.max(1,Math.ceil(x.short/x.n))} 個月</button>`:''}</div></div>`}).join('')}
  ${top.length?`<p class="small mute" style="margin:10px 0 4px">花最多的分類</p>${top.map(([c,v])=>`<div class="row small" style="padding:3px 0">${icon('out',c)} ${esc(c)}<span class="sp"></span>${money(v)}</div>`).join('')}`:''}
  <button class="btn" style="margin-top:14px" onclick="closeReport()">${s.sav>=g&&g?'繼續保持！':'這個月加油！'}</button>`)}
-function closeReport(){editSet(s=>{s.reportSeen=curYM()});closeSheet();setTimeout(autoFixed,300)}
+function closeReport(){const pm=addM(curYM(),-1),cur=curYM(),sh=goalShort(pm);editSet(s=>{s.reportSeen=cur;sh.forEach((x,k)=>{const g=s.goals[x.i],v=SHORT[k]||'spread';g.handled={...(g.handled||{}),[pm]:v};if(v==='catch')g.catch={...(g.catch||{}),[cur]:x.short};if(v==='extend'&&g.due)g.due=addM(g.due,Math.max(1,Math.ceil(x.short/x.n)))})});closeSheet();setTimeout(autoFixed,300)}
 let ASKED={};function autoFixed(){if(!(txReady&&setReady)||!sheet.hidden)return;const f=fixedOf(curYM()).find(f=>f.waiting&&S().snooze?.[f.id]!==today()&&!ASKED[f.id]);if(f){editSet(s=>{s.snooze={...(s.snooze||{}),[f.id]:today()}});askBill(f.id)}} // 一天只自動跳一次，直到填好金額
 // 填本月帳單金額：只有這一個畫面（手動點、帳單到達日自動問、繳費時還不知道金額，都用它）
 function billSheet(id,o={}){const f=fixedOf(curYM()).find(x=>x.id===id);if(!f)return;ASKED[id]=1;
@@ -190,14 +202,16 @@ const dueTag=f=>f.notYet?`<span class="pill">${+f.since.slice(5)} 月開始</spa
 function fixedRow(f){if(SORT.fx)return`<div class="tx"><div class="ic">${icon('out',f.cat)}</div><div class="n"><div>${esc(f.name)}</div></div>${arrows(f.i,S().fixed.length,'moveFx')}</div>`;return`<div class="tx" onclick="editFixed(${f.i})"><div class="ic">${icon('out',f.cat)}</div><div class="n"><div>${esc(f.name)}</div><div class="small mute">${dueTag(f)} 每月 ${f.day} 號繳${f.var?(f.bill?`・帳單 ${f.bill} 號到`:'・金額不固定'):''}</div></div>
  <div style="text-align:right">${f.notYet?`<div class="amt mute">${f.var?'金額不固定':money(f.amt)}</div>`:f.none?`<button class="pill" onclick="event.stopPropagation();billSheet('${f.id}')">本月沒有帳單 ✎</button>`:f.done?`<div class="amt">${money(f.paid)}</div><button class="pill" onclick="event.stopPropagation();unpay('${f.id}')">✔ 已繳納</button>`:f.part?`<div class="small">已繳 ${money(f.paid)}</div><div class="amt neg">還欠 ${money(f.owe)}</div><button class="btn sm" style="margin-top:4px" onclick="event.stopPropagation();payFixed('${f.id}')">補繳</button>`:
  `${f.var?`<button class="amt" style="${f.noEst?'color:var(--gold)':''}" onclick="event.stopPropagation();setEst('${f.id}')">${f.noEst?(f.waiting?'📬 等帳單':f.bill?`帳單 ${f.bill} 號到`:'填金額 ✎'):'帳單 '+money(f.est)+' ✎'}</button>`:`<div class="amt">${money(f.amt)}</div>`}<button class="btn sm" style="margin-top:4px" onclick="event.stopPropagation();payFixed('${f.id}')">繳納</button>`}</div></div>`}
-function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),inc=Math.max(S().income,s.inc);const left=daysIn(ym)-(+today().slice(8))+1;
+function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),inc=S().incLow?.[ym]?s.inc:Math.max(S().income,s.inc);const left=daysIn(ym)-(+today().slice(8))+1;
  const fx=fixedOf(ym),arr=arrears(),arrPaidNow=monthTx(ym).filter(t=>t.type==='out'&&t.fixed&&t.fm&&t.fm<ym).reduce((a,t)=>a+t.amt,0);
  // 本月固定支出＝本月帳單＋還欠的上月欠費＋這個月已經補繳的欠費
  const fixed=fx.reduce((a,f)=>a+f.res,0)+arr.reduce((a,x)=>a+x.owe,0)+arrPaidNow,fixedPaid=monthTx(ym).filter(t=>t.type==='out'&&t.fixed).reduce((a,t)=>a+t.amt,0),varOut=s.out-fixedPaid;
- const budget=inc-g-fixed;// 真正可以自由花的錢
- const canSpend=inc-Math.max(g,s.sav)-fixed-varOut,perDay=canSpend/left;
+ // 我欠人的債：這個月要還的（分期當期、約好這個月還的）先從預算扣；已經還的照實際金額
+ const debtRes=debts().filter(d=>d.dir==='owe').reduce((a,d)=>{const paidM=monthTx(ym).filter(t=>t.type==='debt'&&t.debt===d.id).reduce((x,t)=>x+t.amt,0);const due=d.next&&ymOf(d.next)===ym?Math.min(d.per,d.left):0;return a+paidM+due},0);
+ const budget=inc-g-fixed-debtRes;// 真正可以自由花的錢
+ const canSpend=inc-Math.max(g,s.sav)-fixed-debtRes-varOut,perDay=canSpend/left;
  const todayOut=monthTx(ym).filter(t=>t.date===today()&&t.type==='out'&&!t.fixed).reduce((a,t)=>a+t.amt,0);
- const used=budget>0?varOut/budget:1;return{ym,s,g,inc,left,fx,arr,fixed,varOut,canSpend,perDay,todayOut,budget,used,state:canSpend<0?'bad':used>((daysIn(ym)-left+1)/daysIn(ym))+.1?'warn':'ok'}}
+ const used=budget>0?varOut/budget:1;return{ym,s,g,inc,left,fx,arr,fixed,debtRes,varOut,canSpend,perDay,todayOut,budget,used,state:canSpend<0?'bad':used>((daysIn(ym)-left+1)/daysIn(ym))+.1?'warn':'ok'}}
 function history(){// 過去月份有沒有達標（從第一筆資料那個月開始）
  const yms=[...new Set(Object.values(TX).map(t=>ymOf(t.date)))].filter(m=>m<curYM()).sort();if(!yms.length)return{list:[],streak:0};
  const list=[];for(let m=yms[0];m<curYM();m=addM(m,1)){const s=sums(m);list.push({ym:m,net:s.sav,goal:goalOf(m),ok:goalOf(m)>0&&s.sav>=goalOf(m)})}
@@ -315,7 +329,7 @@ function home(){const p=plan(),h=history();const st=p.state;
  ${todoCard(p)}
  <div class="card hero ${st==='ok'?'':st}"><div class="mute small">今天還能花</div><div class="big">${p.perDay<0?'$0':money(p.perDay)}</div>
   <div class="mute small" style="margin-top:4px">今天已花 ${money(p.todayOut)}・這個月剩 ${p.left} 天，還能花 ${money(Math.max(0,p.canSpend))}</div>
-  <div style="margin-top:12px" class="row small"><span>可自由花的預算 ${money(p.budget)}</span><span class="sp"></span><span>已用 ${Math.round(Math.min(9.99,p.used)*100)}%</span></div>
+  <div style="margin-top:12px" class="row small"><span>可自由花的預算 ${money(p.budget)}</span><span class="sp"></span><span>已用 ${Math.round(Math.min(9.99,p.used)*100)}%</span></div>${p.debtRes?`<div class="small mute" style="margin-top:2px">已先扣本月還款 ${money(p.debtRes)}</div>`:''}
   <div class="bar" style="margin-top:6px"><i style="width:${Math.min(100,p.used*100)}%"></i></div>
   <div class="small" style="margin-top:10px">${msg}</div></div>
  <div class="sum4">
@@ -327,7 +341,7 @@ function home(){const p=plan(),h=history();const st=p.state;
  <div class="card"><div class="row"><b>🎯 本月要存 ${money(p.g)}</b><span class="sp"></span>${h.streak?`<span class="pill">連續 ${h.streak} 個月達標</span>`:''}</div>
   <div class="row small mute" style="margin:6px 0"><span>本月已存 ${money(p.s.sav)}</span><span class="sp"></span><span>${!p.g?'':p.s.sav>=p.g?'🎉 已經達標！':'還差 '+money(p.g-p.s.sav)}</span></div>
   <div class="bar"><i style="width:${p.g?Math.max(0,Math.min(100,p.s.sav/p.g*100)):0}%"></i></div>
-  ${S().goals.map((g,i)=>{const n=goalNeed(g,i,p.ym),d=goalThisMonth(g,i,p.ym);if(!n&&!d)return'';return`<div class="row small" style="margin-top:6px">${esc(g.emoji||'🐷')} ${esc(g.name)}<span class="sp"></span><span class="${d>=n?'pos':'mute'}">${money(d)} / ${money(n)}${d>=n?' ✔':''}</span></div>`}).join('')}
+  ${S().goals.map((g,i)=>{const n=goalNeed(g,i,p.ym),d=goalThisMonth(g,i,p.ym);if(!n&&!d)return'';const ch=goalChange(g,i,p.ym);return`<div class="row small" style="margin-top:6px">${esc(g.emoji||'🐷')} ${esc(g.name)}<span class="sp"></span><span class="${d>=n?'pos':'mute'}">${money(d)} / ${money(n)}${d>=n?' ✔':''}</span></div>${ch?`<div class="small mute" style="margin:0 0 0 26px">上月${ch.d<0?'少':'多'}存 ${money(Math.abs(ch.d))}，這個月起每月${ch.diff>0?'多':'少'}存 ${money(Math.abs(ch.diff))}</div>`:''}${g.catch?.[p.ym]?`<div class="small mute" style="margin:0 0 0 26px">含補存上月的 ${money(g.catch[p.ym])}</div>`:''}`}).join('')}
   ${!S().goals.length?'<p class="small mute" style="margin:8px 0 0">到「目標」新增存錢目標，會自動算出每月要存多少。</p>':''}
   <div class="row" style="margin-top:12px"><button class="btn" style="font-size:17px;flex:2" onclick="openSave(bestGoal())">🐷 存錢</button><button class="btn ghost" style="flex:1" onclick="openSave('',1)">💸 提領</button></div>
   ${p.s.net>0&&p.s.sav<p.g&&p.left<=5?`<p class="small" style="margin:8px 0 0">月底快到了，手上還有 ${money(p.s.net)}，要不要存一些？</p>`:''}</div>
@@ -340,14 +354,17 @@ function home(){const p=plan(),h=history();const st=p.state;
 // 待辦：欠費、等帳單、快到期的固定支出、快到期的債，全部集中在這一張
 // 超過 60 天沒備份（或從第一筆記帳起 60 天都沒備份過）就提醒
 function needBackup(){const T=Object.values(TX);if(!T.length)return false;const from=S().lastBackup||T.reduce((a,t)=>t.date<a?t.date:a,today());return (new Date(today())-new Date(from))/864e5>=60}
+function incLow(){ask(`這個月收入比預計少？預算會改用實際記到的 ${money(sums(curYM()).inc)} 計算（只影響這個月）。`,'確定',()=>editSet(s=>{s.incLow={...(s.incLow||{}),[curYM()]:1}}))}
 function todoCard(p){const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days<=3);const due=p.fx.filter(f=>!f.notYet&&!f.done&&!f.waiting&&f.left<=3).sort((a,b)=>a.left-b.left);const wait=p.fx.filter(f=>f.waiting);
  const row=(l,tag,amt,btn)=>`<div class="row" style="margin-top:8px"><span>${l}</span>${tag}<span class="sp"></span><span class="small">${amt}</span>${btn}</div>`;
  const rows=[...p.arr.map(x=>row(esc(x.f.name),`<span class="pill bad">${+x.ym.slice(5)} 月欠費</span>`,money(x.owe),`<button class="btn sm" onclick="payFixed('${x.f.id}','${x.ym}')">補繳</button>`)),
   ...wait.map(f=>row('📬 '+esc(f.name),`<span class="pill warn">${f.late?`帳單晚了 ${f.late} 天`:'帳單到了'}</span>`,'',`<button class="btn sm" onclick="billSheet('${f.id}')">填金額</button>`)),
   ...due.map(f=>row(esc(f.name),dueTag(f),f.part?'還欠 '+money(f.owe):f.noEst?'金額待填':money(f.est??f.amt),`<button class="btn sm" onclick="payFixed('${f.id}')">${f.part?'補繳':'繳納'}</button>`)),
   ...dRem.map(d=>row((d.dir==='owe'?'🧾 還 ':'🤝 收 ')+esc(d.name),dTag(d),money(d.per),`<button class="btn sm" onclick="openRepay(${d.i})">${d.dir==='owe'?'還款':'收款'}</button>`)),
+  ...goalDue(p.ym).map(x=>row('🐷 存 '+esc(x.g.name),x.left<0?`<span class="pill bad">過了 ${-x.left} 天</span>`:x.left===0?'<span class="pill warn">今天</span>':`<span class="pill warn">${x.left} 天後</span>`,money(x.rest),`<button class="btn sm" onclick="openSave('${gid(x.g,x.i)}')">存錢</button>`)),
+  ...(p.left<=5&&!S().incLow?.[p.ym]&&p.s.inc<S().income?[row('💼 確認本月收入',`<span class="pill warn">只記了 ${money(p.s.inc)}</span>`,'',`<button class="btn sm" onclick="F=null;openTx();F.type='in';drawTx()">記收入</button><button class="btn sm ghost" style="margin-left:4px" onclick="incLow()">比較少</button>`)]:[]),
   ...(needBackup()?[row('💾 該備份了',`<span class="pill warn">${S().lastBackup?'超過 60 天':'還沒備份過'}</span>`,'',`<button class="btn sm" onclick="exportData()">匯出</button>`)]:[])];
- if(!rows.length)return'';const late=p.arr.length||due.some(f=>f.left<0)||dRem.some(d=>d.days<0);
+ if(!rows.length)return'';const late=p.arr.length||due.some(f=>f.left<0)||dRem.some(d=>d.days<0)||goalDue(p.ym).some(x=>x.left<0);
  return`<div class="card remind ${late?'late':''}"><b>📋 待辦</b>${rows.join('')}</div>`}
 const bestGoal=()=>{const ym=curYM();let best='',gap=0;S().goals.forEach((g,i)=>{const r=goalNeed(g,i,ym)-goalThisMonth(g,i,ym);if(r>gap){gap=r;best=gid(g,i)}});return best};
 const goalName=id=>{const i=S().goals.findIndex((g,k)=>gid(g,k)===id);return i>=0?'存進「'+S().goals[i].name+'」':'存款'};
@@ -374,11 +391,11 @@ function goal(){const h=history(),G=S().goals;
  return`<h1>目標</h1>
  <div class="card"><b>每月收入與本月要存</b>
   <label class="f"><span>每月預計收入</span><input type="number" inputmode="numeric" id="gInc" value="${S().income}"></label>
-  <p class="small mute" style="margin:0 0 10px">本月要存 ${money(goalOf(curYM()))}・可自由花 <b>${money(S().income-goalOf(curYM())-plan().fixed)}</b>${S().income-goalOf(curYM())-plan().fixed<S().income*.15?'<br><b style="color:var(--red)">能花的錢太少了，可以把存錢目標的期限往後延。</b>':''}</p>
+  <p class="small mute" style="margin:0 0 10px">本月要存 ${money(goalOf(curYM()))}・可自由花 <b>${money(plan().budget)}</b>${plan().budget<S().income*.15?'<br><b style="color:var(--red)">能花的錢太少了，可以把存錢目標的期限往後延。</b>':''}</p>
   <button class="btn" onclick="saveMonthly()">儲存</button></div>
  <h2>存錢目標</h2>${G.map((g0,i)=>{const g={...g0,saved:goalSaved(g0,i)};return`<div class="card"><div class="row"><span style="font-size:22px">${esc(g.emoji||'🐷')}</span><b>${esc(g.name)}</b><span class="sp"></span><span class="small mute">${money(g.saved)} / ${money(g.target)}</span></div>
   <div class="bar" style="margin:8px 0"><i style="width:${Math.min(100,g.saved/g.target*100)}%"></i></div>
-  <div class="row small mute"><span>${g.saved>=g.target?'🎉 達成了！':`還差 ${money(g.target-g.saved)}${g.monthly||g.due?`・${g.monthly?`每月存 ${money(g.monthly)}`:`${g.due.replace('-','/')} 前`}・本月 ${money(goalThisMonth(g0,i,curYM()))} / ${money(goalNeed(g0,i,curYM()))}`:''}`}</span></div><div class="row" style="margin-top:8px;justify-content:flex-end">
+  <div class="small mute">${g.saved>=g.target?'🎉 達成了！':`還差 ${money(g.target-g.saved)}${g.monthly||g.due?`・${g.monthly?`每月存 ${money(g.monthly)}`:`${g.due.replace('-','/')} 前存完`}${g.sday?`・每月 ${g.sday} 號`:''}${g0.start&&g0.start>curYM()?`・<b>${g0.start.replace('-','/')} 開始</b>`:g0.pause?.[curYM()]?'・<b>這個月暫停</b>':`・本月 ${money(goalThisMonth(g0,i,curYM()))} / ${money(goalNeed(g0,i,curYM()))}`}`:''}`}</div><div class="row" style="margin-top:8px;justify-content:flex-end">${g.saved<g.target&&(g.monthly||g.due)&&!(g0.start&&g0.start>curYM())?`<button class="btn sm ghost" onclick="pauseGoal(${i})">${g0.pause?.[curYM()]?'▶ 恢復':'⏸ 這個月暫停'}</button>`:''}
   <button class="btn sm" onclick="openSave('${gid(g0,i)}')">存錢</button><button class="btn sm ghost" onclick="openSave('${gid(g0,i)}',1)">提領</button><button class="btn sm ghost" onclick="editGoal(${i})">⋯</button></div></div>`}).join('')}
  <button class="btn ghost" onclick="editGoal(-1)">＋ 新增存錢目標</button>
  <h2>分類</h2><div class="card"><div class="seg" style="margin-bottom:8px">${[['out','支出'],['in','收入']].map(([k,n])=>`<button class="${CATT===k?'on':''}" onclick="CATT='${k}';render()">${n}</button>`).join('')}</div>
@@ -437,9 +454,10 @@ function editGoal(i){const g=i>=0?S().goals[i]:{name:'',target:'',saved:0,emoji:
  openSheet(`<b>${i>=0?'編輯':'新增'}存錢目標</b><label class="f"><span>名稱</span><input id="gN" value="${esc(g.name)}" placeholder="例如：日本旅行"></label>
  <div class="row"><label class="f" style="flex:1"><span>圖示</span><input id="gE" value="${esc(g.emoji)}" maxlength="2"></label><label class="f" style="flex:3"><span>目標金額</span><input id="gT" type="number" inputmode="numeric" value="${g.target}"></label></div>
  
- <label class="f"><span>在哪個月前存到</span><input id="gD" type="month" value="${esc(g.due||'')}"></label><label class="f"><span>或：每月固定存多少</span><input id="gM" type="number" inputmode="numeric" value="${g.monthly||''}"></label>
+ <div class="row"><label class="f" style="flex:1.4"><span>從哪個月開始存</span><input id="gS" type="month" value="${esc(g.start||curYM())}"></label><label class="f" style="flex:1"><span>每月幾號存（選填）</span><input id="gY" type="number" inputmode="numeric" min="1" max="31" value="${g.sday||''}"></label></div>
+ <label class="f"><span>在哪個月前存完</span><input id="gD" type="month" value="${esc(g.due||'')}"></label><label class="f"><span>或：每月固定存多少</span><input id="gM" type="number" inputmode="numeric" value="${g.monthly||''}"></label>
  <button class="btn" onclick="saveGoal(${i})">儲存</button>${i>=0?`<button class="btn danger" style="margin-top:8px" onclick="ask('刪除這個存錢目標？','刪除',()=>editSet(s=>s.goals.splice(${i},1)),1)">刪除</button>`:''}`)}
-function saveGoal(i){const n=$('#gN').value.trim(),t=+$('#gT').value;if(!n||!t)return toast('請填名稱和金額');if($('#gD').value&&$('#gD').value<curYM())return toast('期限不能早於這個月');editSet(s=>{const g={id:i>=0?gid(s.goals[i],i):Date.now().toString(36),name:n.slice(0,20),target:t,emoji:$('#gE').value||'🐷',due:$('#gD').value,monthly:+$('#gM').value||0,saved:i>=0?s.goals[i].saved:0};if(i>=0)s.goals[i]=g;else s.goals.push(g)});closeSheet()}
+function saveGoal(i){const n=$('#gN').value.trim(),t=+$('#gT').value;if(!n||!t)return toast('請填名稱和金額');const st=$('#gS').value||curYM();if($('#gD').value&&$('#gD').value<st)return toast('存完的月份不能早於開始月份');editSet(s=>{const g={...(i>=0?s.goals[i]:{}),start:st,sday:Math.max(0,Math.min(31,+$('#gY').value||0))||0,id:i>=0?gid(s.goals[i],i):Date.now().toString(36),name:n.slice(0,20),target:t,emoji:$('#gE').value||'🐷',due:$('#gD').value,monthly:+$('#gM').value||0,saved:i>=0?s.goals[i].saved:0};if(i>=0)s.goals[i]=g;else s.goals.push(g)});closeSheet()}
 function editFixed(i){const f=i>=0?S().fixed[i]:{name:'',amt:'',day:5,cat:'帳單',var:false};
  openSheet(`<b>${i>=0?'編輯':'新增'}每月固定支出</b><label class="f"><span>名稱</span><input id="xN" value="${esc(f.name)}" placeholder="例如：房租、電信、信用卡費"></label>
  <label class="row" style="margin:6px 0;gap:8px"><input type="checkbox" id="xV" ${f.var?'checked':''} style="width:auto" onchange="$('#xAL').textContent=this.checked?'參考金額（選填，帳單金額還沒填時先用這個）':'每月金額';$('#xBL').style.display=this.checked?'':'none'"> <span>金額每月不固定（電費、卡費…）</span></label>
