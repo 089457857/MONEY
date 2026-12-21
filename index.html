@@ -549,7 +549,7 @@ function home(){const p=plan(),h=history();const st=p.state;
  return`<h1><span>小金庫${TRIAL?'<span class="beta">🧪 試用版</span>':''}</span><span class="row" style="gap:8px"><small>${PD()>1?mLabel(p.ym).trim():p.ym.replace('-',' 年 ')+' 月'}</small><button class="eye" aria-label="保密模式" onclick="togPriv()">${PRIV?'🙈':'👁'}</button></span></h1>
  ${a2hsBanner()}${todoCard(p)}
  <div class="card hero ${st==='ok'?'':st}"><div class="mute small">今天還能花</div><div class="big">${p.perDay<0?'$0':money(p.perDay)}</div>
-  <div class="mute small" style="margin-top:4px">今天已花 ${money(p.todayOut)}・${p.lim==='pre'?`到 ${md(p.cp.pi.payD)} 發薪前還有 ${p.days} 天，還能花 ${money(Math.max(0,p.canSpend))}`:`${PD()>1?'這一期':'這個月'}剩 ${p.left} 天，還能花 ${money(Math.max(0,p.canSpend))}`}</div>${p.lim==='cash'?'<div class="small" style="margin-top:4px;opacity:.9">依照戶頭剩下的錢計算</div>':''}
+  <div class="mute small" style="margin-top:4px">今天已花 ${money(p.todayOut)}・${p.lim==='pre'?`到 ${md(p.cp.pi.payD)} 發薪前還有 ${p.days} 天，還能花 ${money(Math.max(0,p.canSpend))}`:`${PD()>1?'這一期':'這個月'}剩 ${p.left} 天，還能花 ${money(Math.max(0,p.canSpend))}`}</div>${p.lim==='cash'?'<div class="small" style="margin-top:4px;opacity:.9">依照戶頭剩下的錢計算</div>':''}${p.perDay<0?`<div class="small" style="margin-top:6px;font-weight:700">⚠️ 今天超出 ${money(-p.perDay)}・${p.days>1?`明天起每天 ${money(Math.max(0,p.canSpend)/(p.days-1))}（原本 ${money(p.perStart)}）`:'今天是這期最後一天，超出的會算進月報'}</div>`:''}
   <div style="margin-top:12px" class="row small"><span>可自由花的預算 ${money(p.budget)}</span><span class="sp"></span><span>已用 ${Math.round(Math.min(9.99,p.used)*100)}%</span></div>${p.debtRes||p.inst||p.lres?`<div class="small mute" style="margin-top:2px">已先扣${[p.debtRes?'還款':'',p.inst?'分期':'',p.lres?'還債預留':''].filter(Boolean).join('、')} ${money(p.debtRes+p.inst+p.lres)}</div>`:''}
   <div class="bar" style="margin-top:6px"><i class="${p.used>p.frac+.02?'fast':''}" style="width:${Math.min(100,Math.max(0,p.used)*100)}%"></i><span class="mk" style="left:${p.frac*100}%"></span></div>
   <div class="small" style="margin-top:10px">${msg}</div></div>
@@ -908,7 +908,7 @@ async function doXlsx(r){closeSheet();toast('產生 Excel 中…');try{await loa
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v20';
+const APPV='v21';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
