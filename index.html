@@ -45,7 +45,7 @@ h2{font-size:15px;margin:18px 4px 8px;color:var(--mute);font-weight:700}
 .remind{background:var(--gold2);border:1px solid var(--gold)}.remind.late{background:var(--red2);border-color:var(--red)}
 .sum4{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-bottom:12px;background:var(--card);border-radius:var(--r);box-shadow:0 1px 0 var(--line);padding:4px}.sum4 .card{margin:0;padding:10px 12px;background:none;box-shadow:none}.sum4 b{display:block;font-size:18px;font-weight:900}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.grid3 b{display:block;font-size:17px}
-.tx{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}.tx:last-child{border:0}
+.tx{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}.tx:last-child{border:0}.swr{position:relative;overflow:hidden}.swr>.tx{position:relative;background:var(--card);transition:transform .2s;border-bottom:1px solid var(--line)}.swr:last-child>.tx{border-bottom:0}.swdel{position:absolute;right:0;top:1px;bottom:1px;width:84px;background:var(--red);color:#fff;font-weight:700;border-radius:10px}
 .ic{width:40px;height:40px;border-radius:12px;background:var(--acc2);display:grid;place-items:center;font-size:20px;flex:none}
 .tx .n{flex:1;min-width:0}.tx .n div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx .amt{font-weight:700}
 .day{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:14px 4px 2px}
@@ -342,7 +342,7 @@ function poolOf(pm){const s=sums(pm),e0=extraOf(pm),over=Math.max(0,s.inc-S().in
 function loAddEff(pm){const add=loOf(pm).add||0;if(!add)return 0;return Math.max(0,Math.min(add,poolOf(pm).pool))}
 // 超支扣回：這個月一次扣，或分 3 個月扣
 function ovrDed(ym){let x=0;for(const [pm,o] of Object.entries(S().ovr||{})){const k=mDiff(pm,ym);if(o.m==='now'&&k===1)x+=o.amt;if(o.m==='3'&&k>=1&&k<=3)x+=Math.round(o.amt/3)}return x}
-function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),e0=extraOf(ym),over=Math.max(0,s.inc-S().income),kept=Math.min(e0.keep,over),ex={keep:kept,saved:Math.min(e0.saved,over-kept)},inc=S().incLow?.[ym]?s.inc:S().income+ex.keep+ex.saved,savEff=Math.max(0,s.sav-ex.saved);const left=dDiff(today(),perEnd(ym))+1;
+function planCore(){const ym=curYM(),s=sums(ym),g=goalOf(ym),e0=extraOf(ym),over=Math.max(0,s.inc-S().income),kept=Math.min(e0.keep,over),ex={keep:kept,saved:Math.min(e0.saved,over-kept)},inc=S().incLow?.[ym]?s.inc:S().income+ex.keep+ex.saved,savEff=Math.max(0,s.sav-ex.saved);const left=dDiff(today(),perEnd(ym))+1;
  const fx=fixedOf(ym),arr=arrears(),arrPaidNow=monthTx(ym).filter(t=>t.type==='out'&&t.fixed&&t.fm&&t.fm<ym).reduce((a,t)=>a+t.amt,0);
  // 本月固定支出＝本月帳單＋還欠的上月欠費＋這個月已經補繳的欠費
  const fixed=fx.reduce((a,f)=>a+f.res,0)+arr.reduce((a,x)=>a+x.owe,0)+arrPaidNow,inst=instRes(ym),varOut=s.var,loAdd=loAddEff(addM(ym,-1)),ovr=ovrDed(ym);
@@ -353,7 +353,20 @@ function plan(){const ym=curYM(),s=sums(ym),g=goalOf(ym),e0=extraOf(ym),over=Mat
  // 再用戶頭實際的錢算一次，取比較少的
  const cp=cashPlan(ym,{g,savEff});const lim=cp&&cp.per<per0?(cp.pre?'pre':'cash'):null;const perDay=lim?cp.per:per0,canSpend=lim?cp.avail:canSpend0,days=lim?cp.days:left;
  const todayOut=Object.values(TX).filter(t=>t.date===today()&&t.type==='out'&&!t.fixed&&!t.inst).reduce((a,t)=>a+t.amt,0)-Object.values(TX).filter(t=>t.date===today()&&t.type==='rf').reduce((a,t)=>a+t.amt,0);
- const frac=dayNo(ym)/perDays(ym),used=budget>0?varOut/budget:1;return{frac,ym,s,g,inc,left,days,fx,arr,fixed,debtRes,lres,inst,loAdd,ovr,varOut,canSpend,canSpend0,perDay,todayOut,budget,used,cp,lim,state:canSpend<0?'bad':used>frac+.1?'warn':'ok'}}
+ const frac=dayNo(ym)/perDays(ym),used=budget>0?varOut/budget:1;return{frac,ym,s,g,inc,left,days,fx,arr,fixed,debtRes,lres,inst,loAdd,ovr,varOut,canSpend,canSpend0,perDay,per0,todayOut,budget,used,cp,lim,state:canSpend<0?'bad':used>frac+.1?'warn':'ok'}}
+// 今天還能花：先拿掉今天的支出，算出「今天一開始」每天能花多少（兩套算法各自重算、取比較少的），再扣掉今天花的
+// 退款不算在今天，會加回整期剩下的錢、平均分到之後每一天
+const isTodaySpend=t=>t.date===today()&&t.type==='out'&&!t.fixed&&!t.inst;
+function plan(){const p=planCore(),T=Object.values(TX).filter(isTodaySpend),spent=T.reduce((a,t)=>a+t.amt,0);p.todayOut=spent;if(!spent)return p;
+ // 預算算法：今天花的錢全部算在今天
+ const b0=(p.canSpend0+spent)/p.left;let start=b0,lim=null;
+ // 戶頭算法：只有真的讓「戶頭可用的錢」變少的部分要加回（日常戶頭付的，或卡費會在這期內繳的信用卡）
+ if(p.cp){const cardIn=a=>{const c=accById(a);return c&&c.kind==='card'&&cardDue(c).next<=p.cp.H};
+  const by={};T.forEach(t=>{const A=t.acc&&accById(t.acc)?t.acc:firstOf('daily');by[A]=(by[A]||0)+t.amt});
+  // 信用卡：卡費在這期內要繳的才算；今天刷完、今天就繳掉的部分也算（錢已經從戶頭出去了）
+  const eff=Object.entries(by).reduce((a,[A,v])=>{const k=accById(A)?.kind;if(k==='daily'||cardIn(A))return a+v;if(k!=='card')return a;const paid=Object.values(TX).filter(t=>t.type==='xfer'&&t.to===A&&t.date===today()).reduce((x,t)=>x+t.amt,0);return a+Math.min(v,paid)},0);
+  const c0=(p.cp.avail+eff)/p.cp.days;if(c0<b0){start=c0;lim=p.cp.pre?'pre':'cash'}}
+ p.perStart=start;p.perDay=start-spent;p.lim=lim;p.canSpend=lim?p.cp.avail:p.canSpend0;p.days=lim?p.cp.days:p.left;p.state=p.canSpend<0?'bad':p.used>p.frac+.1?'warn':'ok';return p}
 function history(){// 過去月份有沒有達標（從第一筆資料那個月開始）
  const yms=[...new Set(Object.values(TX).map(t=>ymOf(t.date)))].filter(m=>m<curYM()).sort();if(!yms.length)return{list:[],streak:0};
  const list=[];for(let m=yms[0];m<curYM();m=addM(m,1)){const s=sums(m);list.push({ym:m,net:s.sav,goal:goalOf(m),ok:goalOf(m)>0&&s.sav>=goalOf(m)})}
@@ -604,8 +617,24 @@ function todoCard(p){const dRem=debts().filter(d=>d.left>0&&d.days!=null&&d.days
  return`<div class="card remind ${late?'late':''}"><b>📋 待辦</b>${rows.join('')}</div>`}
 const bestGoal=()=>{const ym=curYM();let best='',gap=0;S().goals.forEach((g,i)=>{const r=goalNeed(g,i,ym)-goalThisMonth(g,i,ym);if(r>gap){gap=r;best=gid(g,i)}});return best};
 const goalName=id=>{const i=S().goals.findIndex((g,k)=>gid(g,k)===id);return i>=0?'存進「'+S().goals[i].name+'」':'存款'};
-function txRow(t){if(t.type==='rf')return`<div class="tx" onclick="ask('刪除這筆退款？','刪除',()=>delTx('${esc(t.id)}'),1)"><div class="ic">↩</div><div class="n"><div>退款：${esc(t.note)}</div><div class="small mute">${esc(t.cat)}${accounts().length>1?'・'+esc(accById(t.acc)?.name||''):''}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt pos">+${money(t.amt)}</div></div>`;
- return`<div class="tx" onclick="${t.type==='proxy'?`ask('刪除這筆代收代墊？${DN}裡對應的那筆也會一起刪掉。','刪除',()=>delProxy('${esc(t.id)}'),1)`:t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':t.type==='proxy'?(t.dir==='in'?'📥':'📤'):icon(t.type,t.cat)}</div>${t.pend?'':''}<div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='proxy'?(t.dir==='in'?'代收':'代墊')+accTag({...t,type:'in'}):t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):esc(t.cat)+accTag(t)}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='proxy'?(t.dir==='in'?'+':'-'):t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.amt)}</div></div>`}
+// 明細：左滑出現「刪除」，點了才刪，刪掉可以復原
+const txRow=t=>TAB==='list'?`<div class="swr" data-id="${esc(t.id)}"><button class="swdel" onclick="swipeDel('${esc(t.id)}')">刪除</button>${txRow0(t)}</div>`:txRow0(t);
+function swipeDel(id){const t=TX[id];closeSwipe();if(!t)return;
+ if(t.auto)return toast('自動扣款的紀錄，要到「帳戶 › 每月固定支出」修改');
+ if(t.inst)return ask('這是分期的其中一期，要刪除整筆分期嗎？已經記的每一期都會一起刪掉。','刪除整筆分期',()=>delInst(t.inst),1);
+ if(t.type==='proxy')return ask(`刪除這筆代收代墊？${DN}裡對應的那筆也會一起刪掉。`,'刪除',()=>delProxy(id),1);
+ const keep={...t};delTx(id);toast('已刪除',()=>putTx(keep))}
+let SW2=null;const SWW=84;
+function closeSwipe(ex){document.querySelectorAll('.swr.open').forEach(r=>{if(r!==ex){r.classList.remove('open');r.querySelector('.tx').style.transform=''}})}
+document.addEventListener('touchstart',e=>{const r=e.target.closest?.('.swr');if(!r||e.target.closest('.swdel')){if(!r)closeSwipe();return}const p=e.touches[0];SW2={r,x:p.clientX,y:p.clientY,base:r.classList.contains('open')?-SWW:0,mode:0,dx:0}},{passive:true});
+document.addEventListener('touchmove',e=>{if(!SW2)return;const p=e.touches[0],dx=p.clientX-SW2.x,dy=p.clientY-SW2.y;
+ if(!SW2.mode){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;SW2.mode=Math.abs(dx)>Math.abs(dy)*1.2?'h':'v';if(SW2.mode==='h')closeSwipe(SW2.r)}
+ if(SW2.mode!=='h')return;e.preventDefault();SW2.dx=dx;const x=Math.max(-SWW-20,Math.min(0,SW2.base+dx));const tx=SW2.r.querySelector('.tx');tx.style.transition='none';tx.style.transform=`translateX(${x}px)`},{passive:false});
+document.addEventListener('touchend',()=>{if(!SW2)return;const {r,mode,base,dx}=SW2;SW2=null;if(mode!=='h')return;const tx=r.querySelector('.tx');tx.style.transition='';const open=base+dx<-SWW/2;r.classList.toggle('open',open);tx.style.transform=open?`translateX(${-SWW}px)`:'';r.dataset.sw=Date.now()});
+// 打開的那筆：點它只會收回，不會進入修改
+document.addEventListener('click',e=>{const r=e.target.closest?.('.swr');if(e.target.closest?.('.swdel'))return;if(r&&(r.classList.contains('open')||Date.now()-(+r.dataset.sw||0)<350)){e.stopPropagation();e.preventDefault();closeSwipe();return}},true);
+function txRow0(t){if(t.type==='rf')return`<div class="tx" onclick="ask('刪除這筆退款？','刪除',()=>delTx('${esc(t.id)}'),1)"><div class="ic">↩</div><div class="n"><div>退款：${esc(t.note)}</div><div class="small mute">${esc(t.cat)}${accounts().length>1?'・'+esc(accById(t.acc)?.name||''):''}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt pos">+${money(t.amt)}</div></div>`;
+ return`<div class="tx" onclick="${t.type==='proxy'?`ask('刪除這筆代收代墊？${DN}裡對應的那筆也會一起刪掉。','刪除',()=>delProxy('${esc(t.id)}'),1)`:t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':t.type==='proxy'?(t.dir==='in'?'📥':'📤'):icon(t.type,t.cat)}</div>${t.pend?'':''}<div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='proxy'?(t.dir==='in'?'代收':'代墊')+accTag({...t,type:'in'}):t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):(t.note?esc(t.cat)+accTag(t):(accTag(t).replace(/^・/,'')||esc(t.cat)))}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='proxy'?(t.dir==='in'?'+':'-'):t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.amt)}</div></div>`}
 const accTag=t=>((t.type==='in'||t.type==='out')&&accounts().length>1?'・'+esc(accById(t.acc||firstOf('daily'))?.name||''):'')+(refunded(t.id)?`・已退 ${money(refunded(t.id))}`:'')+(t.auto?'・自動扣款':'');
 function monthPicker(){const m=VIEWM||curYM();const all=[...new Set([curYM(),...Object.values(TX).map(t=>perOf(t.date))])].sort().reverse();
  return`<div class="months">${all.map(x=>`<button class="${x===m?'on':''}" onclick="VIEWM='${x}';render()">${mShort(x)}</button>`).join('')}</div>`}
@@ -735,7 +764,8 @@ function catTop(type,c){if(c.length<=5)return c.map(x=>x[0]);const since=new Dat
  const fill=[...(CATDEF[type]||[]),...c.map(x=>x[0])].filter(n=>c.some(x=>x[0]===n));
  const top=[];for(const n of[...used,...fill])if(!top.includes(n)&&top.length<5)top.push(n);
  if(F&&F.cat&&!top.includes(F.cat)&&c.some(x=>x[0]===F.cat))top[4]=F.cat;return top}
-function catGrid(c){const top=catTop(F.type,c),btn=([n,e])=>`<button class="${F.cat===n?'on':''}" onclick="F.cat='${n}';F.note=($('#fNote')||{}).value??F.note;drawTx()"><span>${e}</span>${n}</button>`;
+let CATL=[];function catPick(k){if(!CATL[k])return;F.cat=CATL[k][0];F.note=($('#fNote')||{}).value??F.note;drawTx()}
+function catGrid(c){CATL=c;const top=catTop(F.type,c),btn=x=>`<button class="${F.cat===x[0]?'on':''}" onclick="catPick(${c.indexOf(x)})"><span>${x[1]}</span>${esc(x[0])}</button>`;
  const rest=c.filter(x=>!top.includes(x[0]));
  return`<div class="cats">${top.map(n=>btn(c.find(x=>x[0]===n))).join('')}</div>${rest.length?`<button class="catmore" onclick="CATMORE=!CATMORE;F.note=($('#fNote')||{}).value??F.note;drawTx()">${CATMORE?'收起 ▴':`更多分類（${rest.length}）▾`}</button>${CATMORE?`<div class="cats">${rest.map(btn).join('')}</div>`:''}`:''}`}
 let QEDIT=false;
@@ -756,7 +786,7 @@ function drawTx(){const sv=F.type==='save',pr=F.type==='proxy';const c=sv||pr?[]
  ${!F.id&&!sv&&!pr?`<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="pinQ()">☆ 把這筆存成常用</button>`:''}
  ${F.id&&F.type==='out'&&!F.fixed&&!F.inst?`<button class="btn ghost" style="margin-top:10px" onclick="openRefund('${esc(F.id)}')">↩ 退款${refunded(F.id)?`（已退 ${money(refunded(F.id))}）`:''}</button>`:''}
  ${F.inst?`<button class="btn ghost" style="margin-top:10px" onclick="payoffInst('${esc(F.inst)}')">一次結清剩下的分期</button>`:''}
- ${F.id?`<button class="btn danger" style="margin-top:10px" onclick="const id=F.id;${F.inst?`ask('這是分期的其中一期，要刪除整筆分期嗎？已經記的每一期都會一起刪掉。','刪除整筆分期',()=>delInst('${esc(F.inst)}'),1)`:`ask('刪除這筆？','刪除',()=>delTx(id),1)`}">刪除這筆</button>`:''}`)}
+ ${F.id?`<button class="btn danger" style="margin-top:10px" onclick="const id=F.id;${F.inst?`ask('這是分期的其中一期，要刪除整筆分期嗎？已經記的每一期都會一起刪掉。','刪除整筆分期',()=>delInst('${esc(F.inst)}'),1)`:F.auto?`toast('自動扣款的紀錄，要到「帳戶 › 每月固定支出」修改')`:`ask('刪除這筆？','刪除',()=>delTx(id),1)`}">刪除這筆</button>`:''}`)}
 // ---------- 代收代墊：錢進出帳戶，但不算收入／支出，也不影響預算；自動在債主建立一筆待轉交／待收回
 function proxyBlock(){const sync="F.pname=$('#pN').value;F.pdue=$('#pD').value;F.mine=$('#pM')?$('#pM').value:'';F.mcat=$('#pC')?$('#pC').value:F.mcat";
  return`<div class="seg" style="margin-top:8px"><button class="${F.pdir==='in'?'on':''}" onclick="${sync};F.pdir='in';drawTx()">📥 代收</button><button class="${F.pdir==='out'?'on':''}" onclick="${sync};F.pdir='out';drawTx()">📤 代墊</button></div>
@@ -878,7 +908,7 @@ async function doXlsx(r){closeSheet();toast('產生 Excel 中…');try{await loa
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v19';
+const APPV='v20';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
