@@ -62,7 +62,7 @@ nav .add{width:62px;height:62px;min-height:0;padding:0;border-radius:50%;backgro
 .sheet .box{overflow-x:hidden;background:var(--card);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.5}}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:4px;gap:4px}.seg button{padding:8px;border-radius:9px;font-weight:700;color:var(--mute)}.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
-.amtbox{font-size:40px;font-weight:900;text-align:right;padding:10px 4px;border-bottom:2px solid var(--line);margin:8px 0}
+.amtbox.expr{font-size:24px;padding:18px 4px}.amtbox{font-size:40px;font-weight:900;text-align:right;padding:10px 4px;border-bottom:2px solid var(--line);margin:8px 0}
 .cats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}.cats button{display:flex;flex-direction:column;align-items:center;font-size:12px;padding:6px 0;border-radius:12px}
 .catmore{display:block;width:100%;padding:7px 0;margin:-4px 0 8px;font-size:12.5px;color:var(--mute);border:1px dashed var(--line);border-radius:10px;background:none}.cats button span{font-size:22px}.cats button.on{background:var(--acc2);color:var(--acc);font-weight:700}
 .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}.pad button{background:var(--bg);border-radius:12px;padding:12px 0;font-size:20px;font-weight:700}
@@ -772,17 +772,17 @@ let QEDIT=false;
 function quickRow(){if(F.id||F.type==='save')return'';const Q=quickItems(F.type);if(!Q.length)return'';
  return`<div class="row" style="margin:10px 0 2px"><span class="small mute">常用</span><span class="sp"></span>${Q.some(q=>q.pin)?`<button class="small mute" onclick="QEDIT=!QEDIT;drawTx()">${QEDIT?'完成':'編輯'}</button>`:''}</div><div class="months" style="flex-wrap:wrap">${Q.map((q,k)=>`<button onclick="${QEDIT&&q.pin?`unpinQ(${k})`:`quickAdd(${k})`}">${q.pin?'⭐':''}${icon(q.type,q.cat)} ${esc(q.note||q.cat)} ${money(q.amt)}${QEDIT&&q.pin?' ✕':''}</button>`).join('')}</div>`}
 function quickAdd(k){const q=quickItems(F.type)[k];if(!q)return;const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:q.type,amt:q.amt,cat:q.cat,note:q.note||'',date:today(),acc:F.acc||lastAcc()};closeSheet();putTx(t);toast(`已記 ${q.note||q.cat} ${money(q.amt)}`,()=>delTx(t.id));if(t.type==='in')setTimeout(checkExtra,300)}
-function pinQ(){const amt=+F.amtS;if(!amt)return toast('先輸入金額');const q={type:F.type,cat:F.cat,note:($('#fNote')?.value||'').trim().slice(0,20),amt};editSet(s=>{s.quick=(s.quick||[]).filter(x=>!(x.type===q.type&&x.cat===q.cat&&x.note===q.note&&x.amt===q.amt));s.quick.push(q);s.quick=s.quick.slice(-12)});toast('⭐ 已存成常用');setTimeout(drawTx,50)}
+function pinQ(){const amt=amtVal();if(!amt)return toast('先輸入金額');const q={type:F.type,cat:F.cat,note:($('#fNote')?.value||'').trim().slice(0,20),amt};editSet(s=>{s.quick=(s.quick||[]).filter(x=>!(x.type===q.type&&x.cat===q.cat&&x.note===q.note&&x.amt===q.amt));s.quick.push(q);s.quick=s.quick.slice(-12)});toast('⭐ 已存成常用');setTimeout(drawTx,50)}
 function unpinQ(k){const q=quickItems(F.type)[k];editSet(s=>{s.quick=(s.quick||[]).filter(x=>!(x.type===q.type&&x.cat===q.cat&&x.note===q.note&&x.amt===q.amt))});setTimeout(drawTx,50)}
 function drawTx(){const sv=F.type==='save',pr=F.type==='proxy';const c=sv||pr?[]:cats(F.type);if(!sv&&!pr&&!c.some(x=>x[0]===F.cat))F.cat=lastCat(F.type);if(sv)F.cat='存錢';if(pr){F.pdir=F.pdir||'in';F.cat='代收代墊'}
  openSheet(`${sv?`<b style="font-size:17px">🐷 ${F.w?'提領':'存錢'}</b>`:`<div class="seg" style="grid-template-columns:1fr 1fr 1fr">${[['out','支出'],['in','收入'],['proxy','代收代墊']].map(([k,n])=>`<button class="${F.type===k?'on':''}" onclick="F.type='${k}';drawTx()">${n}</button>`).join('')}</div>`}
  ${quickRow()}
- <div class="amtbox ${F.type==='in'?'pos':''}" style="${F.type==='save'?(F.w?'color:var(--red)':'color:var(--gold)'):''}">$${esc(F.amtS?(+F.amtS).toLocaleString('zh-TW'):'0')}</div>
+ <div class="amtbox ${F.type==='in'?'pos':''} ${String(F.amtS||'').includes('+')?'expr':''}" style="${F.type==='save'?(F.w?'color:var(--red)':'color:var(--gold)'):''}">${esc(amtTxt())}</div>
  ${pr?proxyBlock():sv?`<div class="seg" style="margin-top:8px"><button class="${F.w?'':'on'}" onclick="F.w=0;drawTx()">🐷 存錢</button><button class="${F.w?'on':''}" onclick="F.w=1;drawTx()">💸 提領</button></div><div class="small mute" style="margin:8px 0 4px">${F.w?'從哪裡提領？':F.goal===null?'<b style="color:var(--gold)">存到哪個目標？（請選一個）</b>':'存到哪裡？'}</div><div class="months" style="flex-wrap:wrap">${[['','🐷 不指定目標'],...S().goals.map((g,i)=>[gid(g,i),(g.emoji||'🐷')+' '+g.name])].map(([id,n])=>`<button class="${F.goal!==null&&(F.goal||'')===id?'on':''}" onclick="F.goal='${esc(id)}';drawTx()">${esc(n)}</button>`).join('')}</div>${F.w?`<p class="small mute" style="margin:6px 0">可提領 ${money(!F.goal?balances()[F.to]??0:goalSaved(S().goals.find((g,i)=>gid(g,i)===F.goal)||{saved:0},S().goals.findIndex((g,i)=>gid(g,i)===F.goal)))}</p>`:''}`:catGrid(c)}
  ${sv?accChips('from','daily',F.w?'提領到哪個帳戶':'從哪個帳戶轉出',1)+accChips('to','save',F.w?'從哪個儲蓄帳戶':'存進哪個儲蓄帳戶',1)+saveLine():accChips('acc',pr?'notsave':'',F.type==='in'||pr&&F.pdir==='in'?'收進哪個帳戶':'從哪個帳戶付')}
  ${instBlock()}
  <div class="row"><input id="fNote" placeholder="${sv?(F.w?'備註（例如：手機壞了要換）':'備註（例如：今天沒買飲料）'):'備註（例如：午餐、捷運）'}" value="${esc(F.note)}" oninput="F.note=this.value" style="flex:2"><div style="flex:0 0 96px">${dateBtn('fDate',F.date,'F.date=this.value;pastHint()','今天')}</div></div><div id="fHint" class="small" style="color:var(--gold);margin:4px 2px 0">${pastHintText()}</div>
- <div class="pad">${['7','8','9','⌫','4','5','6','','1','2','3','','00','0','清除',''].map((k,i)=>i===7?'<button class="ok" onclick="commitTx()">完成</button>':i===11||i===15?'':`<button class="${k==='⌫'||k==='清除'?'del':''}" onclick="key('${k}')">${k}</button>`).join('')}</div>
+ <div class="pad">${['7','8','9','⌫','4','5','6','','1','2','3','','00','0','清除','+'].map((k,i)=>i===7?'<button class="ok" onclick="commitTx()">完成</button>':i===11?'':`<button class="${k==='⌫'||k==='清除'?'del':''}" onclick="key('${k}')">${k}</button>`).join('')}</div>
  ${!F.id&&!sv&&!pr?`<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="pinQ()">☆ 把這筆存成常用</button>`:''}
  ${F.id&&F.type==='out'&&!F.fixed&&!F.inst?`<button class="btn ghost" style="margin-top:10px" onclick="openRefund('${esc(F.id)}')">↩ 退款${refunded(F.id)?`（已退 ${money(refunded(F.id))}）`:''}</button>`:''}
  ${F.inst?`<button class="btn ghost" style="margin-top:10px" onclick="payoffInst('${esc(F.inst)}')">一次結清剩下的分期</button>`:''}
@@ -799,9 +799,15 @@ function commitProxy(amt){const name=($('#pN').value||'').trim(),due=$('#pD').va
  putTx({id:'px'+ts,type:'proxy',amt:others,acc:F.acc,debt:did,dir,cat:'代收代墊',note:(dir==='in'?'代收 ':'代墊 ')+name,date:F.date||today()});
  if(mine)putTx({id:'pm'+ts,type:'out',amt:mine,acc:F.acc,cat:mcat,note:name+'（我的份）',date:F.date||today()});rememberAcc(F.acc);
  closeSheet();toast(dir==='in'?`📥 代收 ${money(others)}，記得轉交給${name}`:`📤 代墊 ${money(others)}，等${name}還你`)}
-function key(k){if(k==='⌫')F.amtS=F.amtS.slice(0,-1);else if(k==='清除')F.amtS='';else if(F.amtS.length<9)F.amtS=(F.amtS+k).replace(/^0+/,'');
- const a=$('.amtbox');if(a)a.textContent='$'+(F.amtS?(+F.amtS).toLocaleString('zh-TW'):'0')}
-function commitTx(){const amt=+F.amtS;if(!amt)return toast('請輸入金額');if(F.type==='proxy')return commitProxy(amt);if(F.type==='out'&&!F.id&&F.n>1&&isKind(F.acc,'card'))return commitInst(amt);
+// 金額：可以用「＋」一次加好幾筆，例如 120+85+40
+const amtVal=()=>String(F.amtS||'').split('+').reduce((a,x)=>a+(+x||0),0);
+const amtTxt=()=>{const p=String(F.amtS||'').split('+');if(p.length<2)return'$'+amtVal().toLocaleString('zh-TW');return p.map(x=>x?(+x).toLocaleString('zh-TW'):'…').join(' + ')+' = $'+amtVal().toLocaleString('zh-TW')};
+function key(k){let s=F.amtS||'';const seg=s.split('+').pop();
+ if(k==='⌫')s=s.slice(0,-1);else if(k==='清除')s='';
+ else if(k==='+'){if(seg&&s.split('+').length<10)s+='+'}
+ else if(seg.length<8)s=s.slice(0,s.length-seg.length)+(seg+k).replace(/^0+/,'');
+ F.amtS=s;const a=$('.amtbox');if(a){a.textContent=amtTxt();a.classList.toggle('expr',s.includes('+'))}}
+function commitTx(){const amt=amtVal();if(!amt)return toast('請輸入金額');if(F.type==='proxy')return commitProxy(amt);if(F.type==='out'&&!F.id&&F.n>1&&isKind(F.acc,'card'))return commitInst(amt);
  if(!F.id&&!F.gsrc&&((F.type==='out'&&isKind(F.acc,'save'))||(F.type==='in'&&isKind(F.acc,'save'))))return pickGoalSrc(F.type==='in'?'in':'out',amt,g=>{F.gsrc=1;F.goal2=g;commitTx()});if(F.type==='save'&&F.goal===null){if(S().goals.length)return toast('請選要存進哪個目標');F.goal=''}if(F.type==='save'&&F.lo&&!F.w&&amt>(balances()[F.from]||0))return toast(`${accById(F.from)?.name||''}只有 ${money(Math.max(0,balances()[F.from]||0))}`);const id=F.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6));
  const t={id,type:F.type,amt,cat:F.cat,note:F.note.trim().slice(0,40),date:F.date||today()};if(F.type==='save'){t.from=F.from;t.to=F.to}else{t.acc=F.acc;rememberAcc(F.acc);try{localStorage.setItem('xjk-cat-'+F.type,F.cat)}catch(e){}}if(F.type==='save'&&F.goal)t.goal=F.goal;if(F.type==='save'&&F.w){t.w=1;const gi=S().goals.findIndex((g,i)=>gid(g,i)===F.goal);const have=(F.goal?goalSaved(S().goals[gi]||{saved:0},gi):Infinity)+(F.id&&TX[F.id]?.w?TX[F.id].amt:0);const ab=balances()[F.to]+(F.id&&TX[F.id]?.w?TX[F.id].amt:0);const lim=Math.min(have,ab);if(amt>lim)return toast(`可提領的只有 ${money(Math.max(0,lim))}`)}if(F.id&&TX[F.id]?.fixed){t.fixed=TX[F.id].fixed;if(TX[F.id].fm)t.fm=TX[F.id].fm}if(F.gsrc&&F.goal2)t.goal=F.goal2;if(F.id&&TX[F.id]&&TX[F.id].goal&&F.type!=='save')t.goal=TX[F.id].goal;if(F.type==='save'&&F.lo)t.lo=F.lo;if(F.id&&TX[F.id]?.pend)t.pend=1;if(!F.id&&F.type==='save')t.pend=1;
  closeSheet();putTx(t);if(F.id)return toast('已修改');if(F.type==='in'&&!isKind(t.acc,'save'))setTimeout(checkExtra,300);if(F.type==='in'&&isKind(t.acc,'save'))return toast(`🐷 存款增加 ${money(amt)}`,()=>delTx(id));if(F.type!=='save')return toast(F.type==='out'?`記下支出 ${money(amt)}`:`記下收入 ${money(amt)}`,()=>delTx(id));
@@ -827,7 +833,7 @@ let GSRC=null;function pickGoalSrc(kind,amt,cb){if(!S().goals.length)return cb('
 const pastHintText=()=>{const d=F&&F.date;if(!d||F.type==='save'&&F.lo)return'';const ym=perOf(d);return ym<curYM()&&(S().reportSeen||'')>=addM(ym,1)?`${mLabel(ym).trim()}的月報已經處理過了，這筆的差額會反映在這個月。`:''};
 function pastHint(){const e=$('#fHint');if(e)e.textContent=pastHintText()}
 // ---------- 分期（只有信用卡）
-function instBlock(){if(F.type!=='out'||F.id||!isKind(F.acc,'card'))return'';const n=F.n||1,amt=+F.amtS||0,per=n>1?(F.perS?+F.perS:Math.ceil(amt/n)):0;
+function instBlock(){if(F.type!=='out'||F.id||!isKind(F.acc,'card'))return'';const n=F.n||1,amt=amtVal()||0,per=n>1?(F.perS?+F.perS:Math.ceil(amt/n)):0;
  return`<div class="row" style="margin-top:8px;gap:8px"><span class="small mute" style="flex:none">分期</span><select style="flex:1;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit" onchange="F.n=+this.value;F.perS='';F.note=$('#fNote').value;drawTx()">${[1,3,6,12,18,24,30,36].map(k=>`<option value="${k}" ${k===n?'selected':''}>${k===1?'不分期':k+' 期'}</option>`).join('')}</select>${n>1?`<input type="number" inputmode="numeric" placeholder="每期" value="${F.perS||''}" oninput="F.perS=this.value" style="flex:1;height:40px"><span class="small mute" style="flex:none">預設 ${money(Math.ceil(amt/n)||0)}</span>`:''}</div>${n>1?'<div class="small mute" style="margin:4px 2px">有利息的話，自己填每期金額。每月自動記一期。</div>':''}`}
 function commitInst(amt){const n=F.n,perIn=+F.perS||0,per=perIn>0?perIn:Math.ceil(amt/n),sum=perIn>0?perIn*n:amt;if(perIn>0&&perIn*n<amt)return toast('每期金額乘期數，不能比總金額少');
  const id=Date.now().toString(36),d=F.date||today(),I={id,note:F.note.trim().slice(0,30),cat:F.cat,acc:F.acc,total:amt,sum,n,per,day:+d.slice(8),first:d.slice(0,7)};
@@ -908,7 +914,7 @@ async function doXlsx(r){closeSheet();toast('產生 Excel 中…');try{await loa
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v21';
+const APPV='v22';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
