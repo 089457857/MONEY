@@ -64,7 +64,7 @@ nav .add{width:62px;height:62px;min-height:0;padding:0;border-radius:50%;backgro
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:12px;padding:4px;gap:4px}.seg button{padding:8px;border-radius:9px;font-weight:700;color:var(--mute)}.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .amtbox{font-size:40px;font-weight:900;text-align:right;padding:10px 4px;border-bottom:2px solid var(--line);margin:8px 0}
 .cats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}.cats button{display:flex;flex-direction:column;align-items:center;font-size:12px;padding:6px 0;border-radius:12px}
-.cats button span{font-size:22px}.cats button.on{background:var(--acc2);color:var(--acc);font-weight:700}
+.catmore{display:block;width:100%;padding:7px 0;margin:-4px 0 8px;font-size:12.5px;color:var(--mute);border:1px dashed var(--line);border-radius:10px;background:none}.cats button span{font-size:22px}.cats button.on{background:var(--acc2);color:var(--acc);font-weight:700}
 .pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}.pad button{background:var(--bg);border-radius:12px;padding:12px 0;font-size:20px;font-weight:700}
 .pad .ok{background:var(--acc);color:#fff;grid-row:span 2}.pad .del{color:var(--red)}
 .btn{background:var(--acc);color:#fff;border-radius:12px;padding:12px 16px;font-weight:700;width:100%}.btn.ghost{background:var(--bg);color:var(--ink)}.btn.danger{background:var(--red2);color:var(--red)}
@@ -720,13 +720,24 @@ sbox.addEventListener('touchmove',e=>{if(!SW)return;const dy=e.touches[0].client
 sbox.addEventListener('touchend',()=>{if(!SW)return;const {on,dy}=SW;SW=null;if(!on)return;if(dy>110)tryClose();else{sbox.style.transition='transform .2s';sbox.style.transform='';setTimeout(()=>sbox.style.transition='',220)}});
 let F=null;
 function accChips(k,kind,label,bal){const A=accounts().filter(a=>!kind||a.kind===kind||(kind==='notsave'&&a.kind!=='save')).filter(a=>kind==='notsave'||kind||F.type!=='in'||a.kind!=='card');const list=A.length?A:accounts();if(!list.some(a=>a.id===F[k]))F[k]=list[0].id;if(accounts().length<2&&!bal)return'';const B=balances();return`<div class="small mute" style="margin:8px 0 4px">${label}</div><div class="months" style="flex-wrap:wrap">${list.map(a=>`<button class="${F[k]===a.id?'on':''}" onclick="F['${k}']='${a.id}';F.note=$('#fNote').value;drawTx()">${esc(a.emoji+' '+a.name)}${bal?` <span class="small">${money(B[a.id]||0)}</span>`:''}</button>`).join('')}</div>`}
-function openTx(id){const t=id?TX[id]:null;F=t?{...t,amtS:String(t.amt),acc:t.acc||firstOf('daily'),from:t.from||firstOf('daily'),to:t.to||firstOf('save')}:{id:null,type:'out',amtS:'',acc:lastAcc(),from:isKind(lastAcc(),'daily')?lastAcc():firstOf('daily'),to:firstOf('save'),cat:lastCat('out'),note:'',date:today()};drawTx()}
+function openTx(id){CATMORE=false;const t=id?TX[id]:null;F=t?{...t,amtS:String(t.amt),acc:t.acc||firstOf('daily'),from:t.from||firstOf('daily'),to:t.to||firstOf('save')}:{id:null,type:'out',amtS:'',acc:lastAcc(),from:isKind(lastAcc(),'daily')?lastAcc():firstOf('daily'),to:firstOf('save'),cat:lastCat('out'),note:'',date:today()};drawTx()}
 const lastCat=type=>{try{const c=localStorage.getItem('xjk-cat-'+type);if(cats(type).some(x=>x[0]===c))return c}catch(e){}return cats(type)[0][0]};
 // 常用項目：自己存的（⭐）＋最近 90 天記過 3 次以上的同一筆
 function quickItems(type){const pin=(S().quick||[]).filter(q=>q.type===type).map(q=>({...q,pin:1}));const since=new Date(Date.now()-90*864e5).toISOString().slice(0,10),cnt={};
  for(const t of Object.values(TX))if(t.type===type&&!t.fixed&&t.date>=since){const k=t.cat+'|'+(t.note||'')+'|'+t.amt;cnt[k]=(cnt[k]||0)+1}
  const auto=Object.entries(cnt).filter(([k,n])=>n>=3).sort((a,b)=>b[1]-a[1]).map(([k])=>{const [cat,note,amt]=k.split('|');return{type,cat,note,amt:+amt}}).filter(a=>!pin.some(p=>p.cat===a.cat&&p.note===a.note&&p.amt===a.amt));
  return[...pin,...auto].slice(0,8)}
+// 分類：最近 30 天最常用的 5 個放第一排，其他收在「更多分類」
+let CATMORE=false;const CATDEF={out:['餐飲','交通','購物','娛樂','居住']};
+function catTop(type,c){if(c.length<=5)return c.map(x=>x[0]);const since=new Date(Date.now()-30*864e5).toISOString().slice(0,10),cnt={},last={};
+ for(const t of Object.values(TX))if(t.type===type&&t.date>=since&&c.some(x=>x[0]===t.cat)){cnt[t.cat]=(cnt[t.cat]||0)+1;if(!last[t.cat]||t.date>last[t.cat])last[t.cat]=t.date}
+ const used=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||(last[b]>last[a]?1:last[b]<last[a]?-1:0));
+ const fill=[...(CATDEF[type]||[]),...c.map(x=>x[0])].filter(n=>c.some(x=>x[0]===n));
+ const top=[];for(const n of[...used,...fill])if(!top.includes(n)&&top.length<5)top.push(n);
+ if(F&&F.cat&&!top.includes(F.cat)&&c.some(x=>x[0]===F.cat))top[4]=F.cat;return top}
+function catGrid(c){const top=catTop(F.type,c),btn=([n,e])=>`<button class="${F.cat===n?'on':''}" onclick="F.cat='${n}';F.note=($('#fNote')||{}).value??F.note;drawTx()"><span>${e}</span>${n}</button>`;
+ const rest=c.filter(x=>!top.includes(x[0]));
+ return`<div class="cats">${top.map(n=>btn(c.find(x=>x[0]===n))).join('')}</div>${rest.length?`<button class="catmore" onclick="CATMORE=!CATMORE;F.note=($('#fNote')||{}).value??F.note;drawTx()">${CATMORE?'收起 ▴':`更多分類（${rest.length}）▾`}</button>${CATMORE?`<div class="cats">${rest.map(btn).join('')}</div>`:''}`:''}`}
 let QEDIT=false;
 function quickRow(){if(F.id||F.type==='save')return'';const Q=quickItems(F.type);if(!Q.length)return'';
  return`<div class="row" style="margin:10px 0 2px"><span class="small mute">常用</span><span class="sp"></span>${Q.some(q=>q.pin)?`<button class="small mute" onclick="QEDIT=!QEDIT;drawTx()">${QEDIT?'完成':'編輯'}</button>`:''}</div><div class="months" style="flex-wrap:wrap">${Q.map((q,k)=>`<button onclick="${QEDIT&&q.pin?`unpinQ(${k})`:`quickAdd(${k})`}">${q.pin?'⭐':''}${icon(q.type,q.cat)} ${esc(q.note||q.cat)} ${money(q.amt)}${QEDIT&&q.pin?' ✕':''}</button>`).join('')}</div>`}
@@ -737,7 +748,7 @@ function drawTx(){const sv=F.type==='save',pr=F.type==='proxy';const c=sv||pr?[]
  openSheet(`${sv?`<b style="font-size:17px">🐷 ${F.w?'提領':'存錢'}</b>`:`<div class="seg" style="grid-template-columns:1fr 1fr 1fr">${[['out','支出'],['in','收入'],['proxy','代收代墊']].map(([k,n])=>`<button class="${F.type===k?'on':''}" onclick="F.type='${k}';drawTx()">${n}</button>`).join('')}</div>`}
  ${quickRow()}
  <div class="amtbox ${F.type==='in'?'pos':''}" style="${F.type==='save'?(F.w?'color:var(--red)':'color:var(--gold)'):''}">$${esc(F.amtS?(+F.amtS).toLocaleString('zh-TW'):'0')}</div>
- ${pr?proxyBlock():sv?`<div class="seg" style="margin-top:8px"><button class="${F.w?'':'on'}" onclick="F.w=0;drawTx()">🐷 存錢</button><button class="${F.w?'on':''}" onclick="F.w=1;drawTx()">💸 提領</button></div><div class="small mute" style="margin:8px 0 4px">${F.w?'從哪裡提領？':F.goal===null?'<b style="color:var(--gold)">存到哪個目標？（請選一個）</b>':'存到哪裡？'}</div><div class="months" style="flex-wrap:wrap">${[['','🐷 不指定目標'],...S().goals.map((g,i)=>[gid(g,i),(g.emoji||'🐷')+' '+g.name])].map(([id,n])=>`<button class="${F.goal!==null&&(F.goal||'')===id?'on':''}" onclick="F.goal='${esc(id)}';drawTx()">${esc(n)}</button>`).join('')}</div>${F.w?`<p class="small mute" style="margin:6px 0">可提領 ${money(!F.goal?balances()[F.to]??0:goalSaved(S().goals.find((g,i)=>gid(g,i)===F.goal)||{saved:0},S().goals.findIndex((g,i)=>gid(g,i)===F.goal)))}</p>`:''}`:`<div class="cats">${c.map(([n,e])=>`<button class="${F.cat===n?'on':''}" onclick="F.cat='${n}';drawTx()"><span>${e}</span>${n}</button>`).join('')}</div>`}
+ ${pr?proxyBlock():sv?`<div class="seg" style="margin-top:8px"><button class="${F.w?'':'on'}" onclick="F.w=0;drawTx()">🐷 存錢</button><button class="${F.w?'on':''}" onclick="F.w=1;drawTx()">💸 提領</button></div><div class="small mute" style="margin:8px 0 4px">${F.w?'從哪裡提領？':F.goal===null?'<b style="color:var(--gold)">存到哪個目標？（請選一個）</b>':'存到哪裡？'}</div><div class="months" style="flex-wrap:wrap">${[['','🐷 不指定目標'],...S().goals.map((g,i)=>[gid(g,i),(g.emoji||'🐷')+' '+g.name])].map(([id,n])=>`<button class="${F.goal!==null&&(F.goal||'')===id?'on':''}" onclick="F.goal='${esc(id)}';drawTx()">${esc(n)}</button>`).join('')}</div>${F.w?`<p class="small mute" style="margin:6px 0">可提領 ${money(!F.goal?balances()[F.to]??0:goalSaved(S().goals.find((g,i)=>gid(g,i)===F.goal)||{saved:0},S().goals.findIndex((g,i)=>gid(g,i)===F.goal)))}</p>`:''}`:catGrid(c)}
  ${sv?accChips('from','daily',F.w?'提領到哪個帳戶':'從哪個帳戶轉出',1)+accChips('to','save',F.w?'從哪個儲蓄帳戶':'存進哪個儲蓄帳戶',1)+saveLine():accChips('acc',pr?'notsave':'',F.type==='in'||pr&&F.pdir==='in'?'收進哪個帳戶':'從哪個帳戶付')}
  ${instBlock()}
  <div class="row"><input id="fNote" placeholder="${sv?(F.w?'備註（例如：手機壞了要換）':'備註（例如：今天沒買飲料）'):'備註（例如：午餐、捷運）'}" value="${esc(F.note)}" oninput="F.note=this.value" style="flex:2"><div style="flex:0 0 96px">${dateBtn('fDate',F.date,'F.date=this.value;pastHint()','今天')}</div></div><div id="fHint" class="small" style="color:var(--gold);margin:4px 2px 0">${pastHintText()}</div>
@@ -867,7 +878,7 @@ async function doXlsx(r){closeSheet();toast('產生 Excel 中…');try{await loa
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v17';
+const APPV='v18';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
