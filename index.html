@@ -530,6 +530,33 @@ let RP={};function openRepay(i){const d=debts()[i];RP={i,acc:isKind(lastAcc(),'s
  <button class="btn" style="margin-top:12px" onclick="doRepay()">確定</button>`);setTimeout(()=>$('#rA')?.focus(),50)}
 function doRepay(){const d=debts()[RP.i],v=+$('#rA').value;if(!(v>0))return toast('請填金額');if(v>d.left)return toast(`只剩 ${money(d.left)}`);
  putTx({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:'debt',debt:d.id,dk:isLump(d)?'lump':'loan',amt:v,acc:RP.acc,cat:'還款',note:(d.proxy?(d.dir==='owe'?'轉交給 ':'收回 '):(d.dir==='owe'?'還給 ':'收到 '))+d.name,date:today()});closeSheet();toast(v>=d.left?`🎉 「${d.name}」結清了！`:`已記下，還剩 ${money(d.left-v)}`)}
+// 修改還款／收款／轉交／收回、轉帳（v26）
+let ED={};const chipsOf=(A,k,id)=>`<div class="months" style="flex-wrap:wrap" id="${id}">${A.map(a=>`<button class="${ED[k]===a.id?'on':''}" onclick="ED['${k}']='${a.id}';document.querySelectorAll('#${id} button').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${esc(a.emoji+' '+a.name)}</button>`).join('')}</div>`;
+const debtTxName=(t,d)=>d?(d.proxy?(d.dir==='owe'?'轉交':'收回'):(d.dir==='owe'?'還款':'收款')):'還款';
+function editDebtTx(tid){const t=TX[tid];if(!t)return;const d=debts().find(x=>x.id===t.debt),nm=debtTxName(t,d);ED={tid,acc:t.acc||firstOf('daily')};
+ const A=accounts().filter(a=>a.kind!=='card'||!d||d.dir==='owe'),max=d?d.left+t.amt:0;
+ openSheet(`<b>修改${nm}${d?`：${esc(d.name)}`:''}</b>${d?`<p class="small mute">${d.proxy?(d.dir==='owe'?'要轉交':'要收回'):(d.dir==='owe'?'要還':'要收')}的總額 ${money(d.payTotal||d.total)}，這筆最多 ${money(max)}</p>`:''}
+ <label class="f"><span>金額</span><input id="dA" type="number" inputmode="numeric" value="${t.amt}"></label>
+ <div class="small mute" style="margin:4px 0">${d&&d.dir==='lend'?'存進哪個帳戶':'從哪個帳戶付'}</div>${chipsOf(A,'acc','dAcc')}
+ <div class="row" style="margin-top:8px;gap:8px"><label class="f" style="flex:1;margin:0"><span>日期</span>${dateBtn('dD',t.date,'','今天')}</label></div>
+ <label class="f"><span>備註</span><input id="dN" value="${esc(t.note||'')}"></label>
+ <button class="btn" style="margin-top:12px" onclick="saveDebtTx()">儲存</button>
+ <button class="btn danger" style="margin-top:10px" onclick="ask('刪除這筆${nm}紀錄？','刪除',()=>{delTx('${esc(tid)}');closeSheet()},1)">刪除這筆</button>`)}
+function saveDebtTx(){const t=TX[ED.tid];if(!t)return closeSheet();const v=+$('#dA').value,d=debts().find(x=>x.id===t.debt);if(!(v>0))return toast('請填金額');
+ if(d&&v>d.left+t.amt)return toast(`超過${d.proxy?(d.dir==='owe'?'要轉交':'要收回'):(d.dir==='owe'?'要還':'要收')}的金額，最多 ${money(d.left+t.amt)}`);
+ putTx({...t,amt:v,acc:ED.acc,date:$('#dD').value||t.date,note:($('#dN').value||'').trim().slice(0,40)});closeSheet();toast('已修改')}
+function editXfer(tid){const t=TX[tid];if(!t)return;const A=accounts();ED={tid,from:t.from,to:t.to};const lock=!!t.goal;
+ openSheet(`<b>修改${t.cat==='繳卡費'?'繳卡費':'轉帳'}</b>
+ <label class="f"><span>金額</span><input id="xA" type="number" inputmode="numeric" value="${t.amt}"></label>
+ ${lock?`<p class="small mute">這筆跟存錢目標有關，帳戶不能改（要改帳戶請刪掉重記）。</p>`:`<div class="small mute" style="margin:8px 0 4px">從</div>${chipsOf(A,'from','xF')}<div class="small mute" style="margin:8px 0 4px">轉到</div>${chipsOf(A,'to','xT')}`}
+ <div class="row" style="margin-top:8px;gap:8px"><label class="f" style="flex:1;margin:0"><span>日期</span>${dateBtn('xD',t.date,'','今天')}</label></div>
+ <label class="f"><span>備註</span><input id="xN" value="${esc(t.note||'')}"></label>
+ <button class="btn" style="margin-top:12px" onclick="saveXfer()">儲存</button>
+ <button class="btn danger" style="margin-top:10px" onclick="ask('刪除這筆轉帳紀錄？','刪除',()=>{delTx('${esc(tid)}');closeSheet()},1)">刪除這筆</button>`)}
+function saveXfer(){const t=TX[ED.tid];if(!t)return closeSheet();const v=+$('#xA').value;if(!(v>0))return toast('請填金額');if(ED.from===ED.to)return toast('請選不同的帳戶');
+ const card=isKind(ED.to,'card'),wasAuto=t.note===''||t.note==='繳 '+(accById(t.to)?.name||'');let note=($('#xN').value||'').trim().slice(0,40);
+ if(wasAuto&&note===t.note&&ED.to!==t.to)note=card?'繳 '+(accById(ED.to)?.name||''):'';
+ putTx({...t,amt:v,from:ED.from,to:ED.to,cat:card?'繳卡費':'轉帳',note,date:$('#xD').value||t.date});closeSheet();toast('已修改')}
 const totalSaved=()=>Object.values(TX).reduce((a,t)=>a+sv(t),0);
 
 // ================= 畫面 =================
@@ -649,7 +676,7 @@ document.addEventListener('touchend',()=>{if(!SW2)return;const {r,mode,base,dx}=
 // 打開的那筆：點它只會收回，不會進入修改
 document.addEventListener('click',e=>{const r=e.target.closest?.('.swr');if(e.target.closest?.('.swdel'))return;if(r&&(r.classList.contains('open')||Date.now()-(+r.dataset.sw||0)<350)){e.stopPropagation();e.preventDefault();closeSwipe();return}},true);
 function txRow0(t){if(t.type==='rf')return`<div class="tx" onclick="ask('刪除這筆退款？','刪除',()=>delTx('${esc(t.id)}'),1)"><div class="ic">↩</div><div class="n"><div>退款：${esc(t.note)}</div><div class="small mute">${esc(t.cat)}${accounts().length>1?'・'+esc(accById(t.acc)?.name||''):''}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt pos">+${money(t.amt)}</div></div>`;
- return`<div class="tx" onclick="${t.type==='proxy'?(t.split?`openSplit('${esc(t.id)}')`:`editProxy('${esc(t.id)}')`):t.type==='xfer'||t.type==='debt'?`ask('刪除這筆${t.type==='xfer'?'轉帳':'還款'}紀錄？','刪除',()=>delTx('${esc(t.id)}'),1)`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':t.type==='proxy'?(t.dir==='in'?'📥':'📤'):icon(t.type,t.cat)}</div>${t.pend?'':''}<div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='proxy'?(t.split?`${t.mine?'我 '+money(t.mine)+'・':''}${esc(t.split.map(e=>e.name).join('、'))}`:(t.dir==='in'?'代收':'代墊'))+accTag({...t,type:'in'}):t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):(t.note?esc(t.cat)+accTag(t):(accTag(t).replace(/^・/,'')||esc(t.cat)))}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='proxy'?(t.dir==='in'?'+':'-'):t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.type==='proxy'&&t.split?(t.total||t.amt):t.amt)}</div></div>`}
+ return`<div class="tx" onclick="${t.type==='proxy'?(t.split?`openSplit('${esc(t.id)}')`:`editProxy('${esc(t.id)}')`):t.type==='xfer'?`editXfer('${esc(t.id)}')`:t.type==='debt'?`editDebtTx('${esc(t.id)}')`:`openTx('${esc(t.id)}')`}"><div class="ic">${t.w?'💸':t.type==='proxy'?(t.dir==='in'?'📥':'📤'):icon(t.type,t.cat)}</div>${t.pend?'':''}<div class="n"><div>${esc(t.note||(t.w?'提領':t.cat))}</div><div class="small mute">${t.type==='proxy'?(t.split?`${t.mine?'我 '+money(t.mine)+'・':''}${esc(t.split.map(e=>e.name).join('、'))}`:(t.dir==='in'?'代收':'代墊'))+accTag({...t,type:'in'}):t.type==='xfer'?esc((accById(t.from)?.name||'')+' → '+(accById(t.to)?.name||'')):t.type==='debt'?esc(accById(t.acc)?.name||''):t.type==='save'?(t.w?esc(goalName(t.goal).replace('存進','從'))+(t.goal?' 提領':''):esc(goalName(t.goal))):(t.note?esc(t.cat)+accTag(t):(accTag(t).replace(/^・/,'')||esc(t.cat)))}${TAB!=='list'?'・'+t.date.slice(5).replace('-','/'):''}</div></div><div class="amt ${t.type==='in'?'pos':''}" style="${t.type==='save'?(t.w?'color:var(--red)':'color:var(--gold)'):''}">${t.type==='proxy'?(t.dir==='in'?'+':'-'):t.type==='in'?'+':t.type==='xfer'?'':t.type==='debt'?(debtById(t.debt)?.dir==='lend'?'+':'-'):t.type==='save'?(t.w?'提領 ':'存 '):'-'}${money(t.type==='proxy'&&t.split?(t.total||t.amt):t.amt)}</div></div>`}
 const accTag=t=>((t.type==='in'||t.type==='out')&&accounts().length>1?'・'+esc(accById(t.acc||firstOf('daily'))?.name||''):'')+(refunded(t.id)?`・已退 ${money(refunded(t.id))}`:'')+(t.auto?'・自動扣款':'');
 function monthPicker(){const m=VIEWM||curYM();const all=[...new Set([curYM(),...Object.values(TX).map(t=>perOf(t.date))])].sort().reverse();
  return`<div class="months">${all.map(x=>`<button class="${x===m?'on':''}" onclick="VIEWM='${x}';render()">${mShort(x)}</button>`).join('')}</div>`}
@@ -972,7 +999,7 @@ async function doXlsx(r){closeSheet();toast('產生 Excel 中…');try{await loa
 function exportData(){const d=JSON.stringify({app:'xiaojinku',v:1,at:new Date().toISOString(),TX,SET:S()});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d],{type:'application/json'}));a.download=`小金庫備份-${today()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);editSet(s=>{s.lastBackup=today()});toast('已匯出備份檔')}
 function importData(file){if(!file)return;const r=new FileReader();r.onload=()=>{let o;try{o=JSON.parse(r.result)}catch(e){return toast('這不是小金庫的備份檔')}if(o.app!=='xiaojinku'||!o.TX)return toast('這不是小金庫的備份檔');
  ask(`要用這個備份（${esc((o.at||'').slice(0,10))}，${Object.keys(o.TX).length} 筆紀錄）取代這支手機上的資料嗎？`,'匯入並取代',()=>{TX=o.TX;SET=o.SET||null;saveLocal();render();toast('已匯入備份')},1)};r.readAsText(file);$('#impF').value=''}
-const APPV='v25';
+const APPV='v26';
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('selectstart',e=>{if(!e.target.closest?.('input,textarea,select'))e.preventDefault()});
